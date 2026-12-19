@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness installation guide</title>
+<style>
+  :root {
+    --ink: #14263a; --soft: #4a5d72; --ground: #e6edf4; --sheet: #ffffff; --line: #b9c7d6;
+    --blue: #0b5cad; --blue-tint: #e3effb; --green: #14692c; --green-tint: #dcf5e2;
+    --amber: #7a5200; --amber-tint: #fff3c9; --red: #a40e26; --red-tint: #ffe9ea; --term: #10294a;
+    --sign: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+    --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.55 var(--text); }
+  .page { max-width: 1180px; margin: 0 auto; padding: 36px 24px 72px; }
+  h1, h2, h3 { font-family: var(--sign); line-height: 1.2; margin: 0; text-wrap: balance; }
+  h1 { font-size: 42px; font-weight: 700; }
+  h2 { font-size: 25px; font-weight: 600; }
+  h3 { font-size: 19px; font-weight: 600; }
+  p { margin: 0 0 10px; max-width: 70ch; }
+  a { color: var(--blue); }
+  .lead { font-size: 18px; margin-top: 10px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--blue-tint); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+  code.short { white-space: nowrap; }
+  :focus-visible { outline: 3px solid #ff9d00; outline-offset: 2px; }
+
+  /* choosers */
+  fieldset { border: 0; padding: 0; margin: 28px 0 0; min-width: 0; }
+  legend { font: 600 19px/1.3 var(--sign); padding: 0; margin-bottom: 10px; }
+  .choices { display: grid; gap: 10px; grid-template-columns: repeat(4, 1fr); }
+  .choices label { position: relative; display: block; background: var(--sheet); border: 2px solid var(--line); border-radius: 6px; padding: 12px 14px; cursor: pointer; }
+  .choices label:hover { border-color: var(--blue); }
+  .choices input { position: absolute; opacity: 0; }
+  .choices strong { display: block; font: 600 18px/1.25 var(--sign); }
+  .choices span { display: block; color: var(--soft); font-size: 14.5px; line-height: 1.4; margin-top: 4px; }
+  .choices label:has(input:checked) { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .choices label:has(input:checked) span { color: #e3effb; }
+  .choices label:has(input:focus-visible) { outline: 3px solid #ff9d00; outline-offset: 2px; }
+  .note { margin: 10px 0 0; font-size: 15px; color: var(--soft); }
+
+  /* path boxes */
+  .paths { display: grid; gap: 14px 18px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .paths label { font-weight: 600; font-size: 15px; }
+  .paths input { display: block; width: 100%; margin-top: 4px; padding: 9px 11px; font: 15px var(--mono); color: var(--ink); background: var(--sheet); border: 2px solid var(--line); border-radius: 4px; }
+  .paths small { display: block; font-weight: 400; color: var(--soft); font-size: 14px; margin-top: 3px; }
+  .warn { color: var(--red); font-weight: 600; margin: 10px 0 0; }
+  .warn:empty { display: none; }
+
+  /* the sheet: steps on the left, the folder map on the right */
+  .sheet { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 40px; background: var(--sheet); border-radius: 8px; padding: 30px 32px 34px; margin-top: 32px; }
+  ol.steps { list-style: none; margin: 22px 0 0; padding: 0; counter-reset: s; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 0 0 26px 52px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: -3px; width: 34px; height: 34px; border-radius: 50%; background: var(--blue); color: #fff; font: 600 18px/34px var(--sign); text-align: center; }
+  ol.steps > li:not(:last-child)::after { content: ""; position: absolute; left: 16px; top: 38px; bottom: 8px; width: 2px; background: var(--line); }
+  #title { margin-bottom: 8px; }
+  ol.steps h3 { margin-bottom: 6px; }
+  .see { border-left: 4px solid var(--green); padding: 2px 0 2px 12px; margin-top: 10px; }
+  .cmd { display: flex; align-items: stretch; margin: 8px 0; background: var(--term); border-radius: 5px; overflow: hidden; }
+  .cmd pre { flex: 1; min-width: 0; margin: 0; padding: 11px 14px; color: #f2f7fd; font: 14.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd pre span { display: inline-block; max-width: 100%; vertical-align: top; } /* wrap between words, not inside --flags */
+  .cmd.say { background: var(--blue-tint); border: 2px solid var(--blue); }
+  .cmd.say pre { color: var(--ink); font-family: var(--text); font-size: 16px; }
+  .cmd button { flex: none; width: 84px; border: 0; background: #2a6fbd; color: #fff; font: 600 15px var(--sign); cursor: pointer; }
+  .cmd button:hover { background: #1d5ba2; }
+  .cmd button:focus-visible { outline-offset: -4px; }
+  .cmd button.ok { background: var(--green); }
+  .cmd button.no { background: var(--red); font-size: 13px; }
+  details { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 5px; padding: 9px 14px; }
+  summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+  details[open] summary { margin-bottom: 8px; }
+
+  /* folder map */
+  .map { align-self: start; position: sticky; top: 20px; }
+  .map h2 { font-size: 20px; margin-bottom: 12px; }
+  .root { font: 600 14px/1.4 var(--mono); overflow-wrap: anywhere; margin: 14px 0 4px; }
+  .tree { margin: 0; padding: 0 0 0 10px; list-style: none; border-left: 2px solid var(--line); }
+  .tree .tree { margin: 5px 0 5px 8px; }
+  .tree li { margin: 5px 0; }
+  .f { display: block; padding: 5px 10px; border-radius: 4px; font-size: 14px; line-height: 1.35; border-left: 5px solid; }
+  .f b { font: 600 14px var(--mono); overflow-wrap: anywhere; }
+  .f i { display: block; font-style: normal; }
+  .main { background: var(--blue-tint); border-color: var(--blue); }
+  .new { background: var(--green-tint); border-color: var(--green); }
+  .edit { background: var(--amber-tint); border-color: #bf8700; }
+  .place { background: #fff; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .same { background: #edf0f3; border-color: #8c959f; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .key .f { padding: 2px 9px; font-size: 13px; }
+
+  /* where may the orchestrator go */
+  .try { background: var(--blue-tint); border-radius: 6px; padding: 18px 20px; margin: 18px 0 6px; }
+  .try .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .try button { font: 14px var(--mono); padding: 8px 12px; border: 2px solid var(--blue); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+  .try button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+  .ans { border-left: 5px solid; border-radius: 4px; padding: 10px 14px; min-height: 124px; }
+  .ans p:last-child { margin: 0; }
+  .ans.yes { background: var(--green-tint); border-color: var(--green); }
+  .ans.nope { background: var(--red-tint); border-color: var(--red); }
+
+  .more { margin-top: 40px; }
+  .more dl { margin: 14px 0 0; display: grid; grid-template-columns: minmax(220px, 5fr) 8fr; gap: 0 28px; }
+  .more dt, .more dd { margin: 0; padding: 12px 0; border-top: 1px solid var(--line); }
+  .more dt { font-weight: 600; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  @media (max-width: 980px) {
+    .choices { grid-template-columns: repeat(2, 1fr); }
+    .sheet { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    .map { position: static; grid-row: 1; }
+  }
+  @media (max-width: 560px) {
+    .page { padding: 22px 14px 48px; }
+    h1 { font-size: 32px; }
+    .choices.where { grid-template-columns: repeat(2, 1fr); }
+    .choices.what { grid-template-columns: 1fr; }
+    .sheet { padding: 20px 16px; }
+    ol.steps > li { padding-left: 0; }
+    ol.steps > li::before { position: static; display: inline-block; margin-bottom: 6px; }
+    ol.steps > li::after { display: none; }
+    .cmd button { width: 66px; }
+    .more dl { grid-template-columns: 1fr; }
+    .more dd { border-top: 0; padding-top: 0; }
+  }
+  @media print { .cmd button, .try { display: none; } .sheet { display: block; } .cmd { border: 1px solid #000; } .cmd pre { color: #000; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Install the harness</h1>
+    <p class="lead">Pick what you have and where you type commands. The steps, the commands and the folder map below change to match. Every install shows its plan first, and nothing changes until you run a command with <code class="short">--yes</code>.</p>
+  </header>
+  <noscript><p class="warn">This guide needs JavaScript to show the steps. The same procedure in plain text is in INSTALL.md.</p></noscript>
+
+  <fieldset>
+    <legend>What do you have?</legend>
+    <div class="choices what">
+      <label><input type="radio" name="what" value="existing"><strong>An existing project</strong><span>One project with code in it</span></label>
+      <label><input type="radio" name="what" value="new"><strong>A new, empty folder</strong><span>A project you are about to start</span></label>
+      <label><input type="radio" name="what" value="folder"><strong>A folder of projects</strong><span>Several projects side by side</span></label>
+      <label><input type="radio" name="what" value="main"><strong>A Main Orchestrator to set up</strong><span>A second harness folder for another group of projects</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Where do you type commands?</legend>
+    <div class="choices where">
+      <label><input type="radio" name="where" value="powershell"><strong>PowerShell</strong><span>Windows</span></label>
+      <label><input type="radio" name="where" value="gitbash"><strong>Git Bash</strong><span>Windows</span></label>
+      <label><input type="radio" name="where" value="wsl"><strong>WSL</strong><span>Linux inside Windows</span></label>
+      <label><input type="radio" name="where" value="unix"><strong>macOS or Linux</strong><span>Terminal</span></label>
+    </div>
+    <p class="note" id="whereNote"></p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Your folders</legend>
+    <div class="paths" id="paths"></div>
+    <p class="warn" id="pathWarn" role="status"></p>
+  </fieldset>
+
+  <div class="sheet">
+    <main>
+      <h2 id="title"></h2>
+      <div id="intro"></div>
+      <ol class="steps" id="steps"></ol>
+    </main>
+    <aside class="map" aria-labelledby="mapTitle">
+      <h2 id="mapTitle">What you end up with</h2>
+      <div id="map"></div>
+      <div class="key"><span class="f main">Harness folder</span><span class="f new">Added</span><span class="f edit">One block added</span><span class="f same">Not touched</span></div>
+    </aside>
+  </div>
+
+  <section class="more">
+    <h2>If something stops you</h2>
+    <dl id="trouble"></dl>
+  </section>
+  <p class="note">The full procedure, with upgrades and every option, is in <code>INSTALL.md</code>. A picture of how it all fits together is in <a href="harness-diagram.html">harness-diagram.html</a>.</p>
+</div>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  var KICKOFF = "Do the Kickoff for this project. Do not move any files. Ask me one question at a time.";
+  var WHAT = ["existing", "new", "folder", "main"], WHERE = ["powershell", "gitbash", "wsl", "unix"];
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+
+  var win = function () { return { h: "C:\\Apps\\Harness", existing: "C:\\Apps\\ProjectA", "new": "C:\\Apps\\NewProject", folder: "C:\\Apps", one: "C:\\Apps\\ProjectA", main: "C:\\Work\\Harness" }; };
+  var nix = function () { return { h: "~/Apps/Harness", existing: "~/Apps/ProjectA", "new": "~/Apps/NewProject", folder: "~/Apps", one: "~/Apps/ProjectA", main: "~/Work/Harness" }; };
+  var P = { win: win(), nix: nix() };
+  var st = { what: "existing", where: /Win/.test(navigator.platform) ? "powershell" : "unix" };
+
+  var isWin = function () { return st.where === "powershell" || st.where === "gitbash"; };
+  var isPS = function () { return st.where === "powershell"; };
+  var fam = function () { return P[isWin() ? "win" : "nix"]; };
+  // A folder name without a slash at its end ("C:\" and "/" keep theirs).
+  function tidy(p) { p = p.trim().replace(/^"(.*)"$/, "$1"); return /^([A-Za-z]:)?[\\/]$/.test(p) ? p : p.replace(/[\\/]+$/, ""); }
+  function path(k) { var v = tidy(fam()[k]) || (isWin() ? win() : nix())[k]; return isPS() ? v.replace(/\//g, "\\") : isWin() ? v.replace(/\\/g, "/") : v; }
+  // Quote a path for the chosen shell, only when it needs it.
+  function q(p) {
+    if (/^[\w:\\\/.~\-]+$/.test(p)) return p;
+    if (isPS()) return "'" + p.replace(/'/g, "''") + "'";
+    var home = /^~\//.test(p) ? "~/" : "";
+    return home + "'" + p.slice(home.length).replace(/'/g, "'\\''") + "'";
+  }
+  var base = function (p) { return p.split(/[\\/]/).pop() || p; };
+  var sep = function () { return isPS() ? "\\" : "/"; };
+  function up(p) { var i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); var d = i < 0 ? p : p.slice(0, i); return /^[A-Za-z]:$/.test(d) ? d + sep() : d || "/"; }
+  var join = function (a, b) { return a.replace(/[\\/]$/, "") + sep() + b; };
+
+  var hm = function (name, args) { return (isPS() ? ".\\hm.cmd " + name : "bash bin/" + name + ".sh") + (args ? " " + args : ""); };
+  var hx = function (args) { var a = args.split(" "); return isPS() ? ".\\harness\\hx.cmd " + args : "bash harness/bin/" + a[0] + ".sh" + (a.length > 1 ? " " + a.slice(1).join(" ") : ""); };
+  // Adding helpers must not look like a running AI session, or the Kickoff would warn about one.
+  var helpers = function () { return isPS() ? 'cmd /c "set HX_NO_HEARTBEAT=1&& harness\\hx.cmd role subagent --all"' : "HX_NO_HEARTBEAT=1 bash harness/bin/role.sh subagent --all"; };
+  var mkdir = function (p) { return isPS() ? "New-Item -ItemType Directory -Force " + q(p) : "mkdir -p " + q(p); };
+
+  var box = function (t, say) { return '<div class="cmd' + (say ? " say" : "") + '"><pre>' + t.split(" ").map(function (w) { return "<span>" + esc(w) + "</span>"; }).join(" ") + '</pre><button type="button" aria-label="Copy: ' + esc(t) + '">Copy</button></div>'; };
+  var para = function (h) { return "<p>" + h + "</p>"; };
+  var see = function (h) { return '<p class="see">' + h + "</p>"; };
+  var fold = function (t, h) { return "<details><summary>" + t + "</summary>" + h + "</details>"; };
+  var C = function (t) { return (t.length < 26 ? '<code class="short">' : "<code>") + esc(t) + "</code>"; };
+  var step = function (t, h) { return "<li><h3>" + t + "</h3>" + h + "</li>"; };
+
+  function ready() {
+    var tip = { powershell: "Install Git for Windows if this fails. It also brings the bash that the harness uses.", gitbash: "Git Bash comes with Git for Windows, so this should work.",
+      wsl: "Git must be installed inside WSL. On Ubuntu: " + C("sudo apt install git") + ".", unix: "On a Mac without Git, " + C("xcode-select --install") + " adds it." }[st.where];
+    return step("Check that you have Git and an AI tool", para("The harness needs Git and nothing else. " + tip) + box("git --version") +
+      para("The last step starts Claude Code with " + C("claude") + ". With another AI tool, start that one instead; everything before it is the same."));
+  }
+  var open = function () { return step("Go to the harness folder", para("Open " + { powershell: "PowerShell", gitbash: "Git Bash", wsl: "your WSL terminal", unix: "a terminal" }[st.where] + " and go to the folder that holds this harness. This guide is in its " + C("docs") + " folder. All install commands run from there.") + box("cd " + q(path("h")))); };
+
+  function finish(p, many) {
+    return step("Add the helper agents", (many ? para("Do this step and the next two once for each installed project. Change " + "<b>Project to finish</b>" + " above and the commands follow.") : "") +
+        para("These are the agents that write, check and settle disagreements in Claude Code. With another AI tool, skip to the next step.") + box("cd " + q(p)) + box(helpers()) + box(hx("doctor")) +
+        see("The check should end with " + C("0 problem(s)") + ". Warnings about templates are normal: the Kickoff fills those in.")) +
+      step("Save the installation in Git", para("This saves it on your computer only. Leave out " + C(".claude/agents") + " if you skipped the helpers.") + box("git add harness AGENTS.md CLAUDE.md .claude/agents") + box('git commit -m "Install the harness"')) +
+      step("Start the Kickoff", para("Open a new terminal, so that the AI starts inside the project, and type these two lines.") + box("cd " + q(p)) + box("claude") +
+        para("Then paste this sentence to the AI, word for word:") + box(KICKOFF, true) +
+        para(st.what === "new" ? "It agrees with you what you are building, the tools and the folder layout, before any code is written. It also sets the test command." : "It describes your project as it is and asks you about the rest, one question at a time. Your files stay where they are."));
+  }
+  function plan(cmd, extra) {
+    return para("This only prints what would happen. Read the warnings and the list of files.") + box(cmd) + see("It should end with " + C("Dry run: nothing was changed.")) + (extra || "");
+  }
+  var options = function (p, flags) {
+    return fold("Change the plan", para("Add one of these to the plan command, and to the install command in the next step.") +
+      para("The test command is wrong or missing (here " + C("npm test") + "; use your own):") + box(hm("install", q(p) + flags + ' --test-cmd "npm test" --dry-run')) +
+      para("The project is a multi-tenant SaaS app, where customers have separate accounts. This adds a security reviewer and a checklist:") + box(hm("install", q(p) + flags + " --profile saas-multitenant --dry-run")) +
+      para("A new install builds up to 5 features at once and commits them on its own branches. For one at a time, set " + C("PARALLEL=1") + " in " + C("harness/config.sh") + " after installing."));
+  };
+  var menuWay = function (say) {
+    return fold("Rather pick choices than type commands?", para("Start the AI in the harness folder. It runs the same steps as a setup wizard and asks before it changes anything.") +
+      box("cd " + q(path("h"))) + box("claude") + para("Then open the menu:") + box("/harness", true) + para("Or say it directly:") + box(say, true));
+  };
+
+  var S = {
+    existing: function () {
+      var p = path("existing");
+      return { title: "Add the harness to " + esc(base(p)), intro: para("The harness goes into a folder of its own inside the project. Your code and settings are not moved or changed.") + menuWay("Install the harness in " + p),
+        steps: ready() + open() +
+          step("Check that your work is saved", para("This lists files with changes that are not committed yet.") + box("git -C " + q(p) + " status --short") + see("It should print nothing. If it lists files, commit them first: the install refuses until you do, so that it stays one change you can undo.")) +
+          step("See the plan", plan(hm("install", q(p) + " --dry-run"), para("Check the line with " + C("TEST_COMMAND") + ": it should be the command that runs your tests.") + options(p, ""))) +
+          step("Install", box(hm("install", q(p) + " --yes")) + see("The health check should print " + C("READY") + ".")) + finish(p) };
+    },
+    "new": function () {
+      var p = path("new");
+      return { title: "Start " + esc(base(p)) + " with the harness", intro: para("The install turns the empty folder into a Git repository and adds the harness. You decide what to build in the Kickoff, the last step.") + menuWay("Install the harness in " + p),
+        steps: ready() + step("Create the folder", para("Skip this if it exists already.") + box(mkdir(p))) + open() +
+          step("See the plan", plan(hm("install", q(p) + " --git-init --dry-run"), para(C("--git-init") + " creates the Git repository. An empty folder is refused without it.") + options(p, " --git-init"))) +
+          step("Install", box(hm("install", q(p) + " --git-init --yes")) + see("The health check should print " + C("KICKOFF NEEDED") + " and, at its end, " + C("READY") + ". No test command is set yet, and that is fine.")) + finish(p) };
+    },
+    folder: function () {
+      var p = path("folder"), one = path("one");
+      return { title: "Add the harness to the projects in " + esc(p), intro: para("Each project gets its own, independent harness. Only Git projects with no uncommitted changes are included; the rest are listed with the reason and left alone.") + menuWay("Install the harness in " + p),
+        steps: ready() + open() +
+          step("Look at the folder", para("This prints one line for each folder inside it and changes nothing.") + box(hm("scan", q(p))) + see(C("install") + " or " + C("upgrade") + " means it would be included. " + C("blocked") + " usually means uncommitted changes: commit them, then scan again.")) +
+          step("See the plan for every project", para("Without " + C("--yes") + " this command only shows the plan.") + box(hm("install-all", q(p)))) +
+          step("Install", para("In all of them:") + box(hm("install-all", q(p) + " --yes")) + para("Or only in some. Use the names from the scan:") + box(hm("install-all", q(p) + ' --yes --only "ProjectA,ProjectB"')) + box(hm("install-all", q(p) + ' --yes --skip "ProjectC"')) + see("Each installed project prints its own health check. It should say " + C("READY") + ".")) +
+          step("See them all in one table", box(hm("status")) ) + finish(one, true) };
+    },
+    main: function () {
+      var t = path("main"), d = up(t);
+      return { title: "Set up a Main Orchestrator in " + esc(t), intro: para("The folder that holds this guide is already a Main Orchestrator: the menu, the scripts and a memory shared by its projects. Most people need only that one. Set up another for a separate group of projects, another team or another computer.") + where4(t, d) + menuWay("Set up a Main Orchestrator in " + t),
+        steps: ready() + open() +
+          step("See the plan", plan(hm("install-main", q(t) + " --dry-run"), para("The folder may be new, but the folder above it (" + C(d) + ") must exist."))) +
+          step("Set it up", box(hm("install-main", q(t) + " --yes")) + see("It should print " + C("Done: Main Orchestrator") + " with its version and folder.") + para("The new one starts with an empty memory. Projects and lessons from this one are not copied.")) +
+          step("Open its menu", box("cd " + q(t)) + box("claude") + para("Then type this to the AI:") + box("/harness", true) + para("There is no Kickoff here: that belongs to a project. To add projects, choose one of the other three situations at the top of this page and put " + C(t) + " in the <b>Harness folder</b> box.")) +
+          step("Later: upgrade it", para("When this harness folder has a newer version, go back to it and run the same two commands. The memory in " + C("brain/") + " is never touched, and every replaced file is first saved in " + C(".upgrade-backup/") + ".") + box("cd " + q(path("h"))) + box(hm("install-main", q(t) + " --dry-run")) + box(hm("install-main", q(t) + " --yes"))) };
+    }
+  };
+
+  // Where it may go: the same answers install-main gives.
+  var pick = 1;
+  function where4(t, d) {
+    var proj = join(d, "ProjectA"), opts = [d, t, proj];
+    var ans = [
+      ["nope", "Refused: this folder directly contains projects.", "Claude Code also loads the instruction files of every folder above a project. From here, the orchestrator’s rules would load in all projects below, even those without the harness. The install stops and recommends " + C(join(d, "Harness")) + " instead. Only " + C("--allow-projects") + " overrides it, and that has exactly this effect."],
+      ["yes", "Accepted: a folder of its own, next to the projects.", "Its instructions load only when you start the AI in this folder. The projects beside it keep to their own."],
+      ["nope", "Refused: this folder is a project.", "The orchestrator serves projects and does not live in one. There is no override. To add the harness to a project, choose <b>An existing project</b> at the top."]
+    ][pick];
+    return '<div class="try"><h3>Which folder should you name?</h3><p>Say that ' + C(d) + " holds ProjectA and ProjectB. Try each folder to see what the install answers.</p>" +
+      '<div class="row">' + opts.map(function (o, i) { return '<button type="button" data-pick="' + i + '" aria-pressed="' + (i === pick) + '">' + esc(o) + "</button>"; }).join("") + "</div>" +
+      '<div class="ans ' + ans[0] + '" role="status"><p><b>' + ans[1] + "</b></p><p>" + ans[2] + "</p></div></div>";
+  }
+
+  var f = function (cls, name, txt, kids) { return '<li><span class="f ' + cls + '"><b>' + esc(name) + "</b>" + (txt ? "<i>" + txt + "</i>" : "") + "</span>" + (kids ? '<ul class="tree">' + kids + "</ul>" : "") + "</li>"; };
+  var tree = function (root, kids) { return '<p class="root">' + esc(root) + '</p><ul class="tree">' + kids + "</ul>"; };
+  function map() {
+    var h = path("h"), own = f("main", base(h), "you run the commands here; it remembers your projects");
+    // Folders that share a parent are drawn side by side.
+    var two = function (t, kids) { var item = f("place", base(t), "", kids); return up(h) === up(t) ? tree(up(h), own + item) : tree(up(h), own) + tree(up(t), item); };
+    if (st.what === "existing") return two(path("existing"), f("new", "harness", "rules, roles, progress, lessons") + f("new", ".claude/agents", "the helper agents") + f("edit", "AGENTS.md", "tells every AI to use the harness") + f("edit", "CLAUDE.md", "points to AGENTS.md") + f("same", "your code, tests and docs"));
+    if (st.what === "new") return two(path("new"), f("new", ".git") + f("new", "harness", "rules, roles, progress, lessons") + f("new", ".claude/agents", "the helper agents") + f("new", "AGENTS.md", "tells every AI to use the harness") + f("new", "CLAUDE.md", "points to AGENTS.md"));
+    if (st.what === "folder") {
+      var p = path("folder"), kid = f("new", "harness", "its own, independent copy") + f("new", ".claude/agents") + f("edit", "AGENTS.md, CLAUDE.md");
+      var all = f("place", "ProjectA", "", kid) + f("place", "ProjectB", "", kid) + f("same", "Notes", "not a Git project: left alone");
+      return up(h) === p ? tree(p, own + all) : tree(up(h), own) + tree(p, all);
+    }
+    var t = path("main");
+    return tree(up(t), f("new", base(t), "the new Main Orchestrator", f("new", "bin, package, hm.cmd", "the scripts and what they install") + f("new", ".claude", "the /harness menu") + f("new", "brain", "its memory, empty") + f("new", "AGENTS.md, CLAUDE.md, INSTALL.md")) + f("same", "ProjectA") + f("same", "ProjectB"));
+  }
+
+  function trouble() {
+    var key = st.what === "folder" ? "one" : st.what, p = q(path(key)), gi = st.what === "new" ? " --git-init" : "", r = [];
+    if (isPS()) r.push(["“hm.cmd is not recognized”", "You are in another folder. Go to the harness folder first, and type the " + C(".\\") + " in front." + box("cd " + q(path("h")))]);
+    if (isPS()) r.push(["“Git for Windows bash was not found”", "Install Git for Windows, then open a new PowerShell window."]);
+    if (st.what === "main") {
+      r.push(["“directly contains projects”", "You named the folder that holds the projects. Name a folder of its own inside it, such as " + C(join(up(path("main")), "Harness")) + "."]);
+      r.push(["“the folder … does not exist”", "The folder above the one you named is missing. Check the spelling, or create it first." + box(mkdir(up(path("main"))))]);
+      r.push(["“is newer … than this one”", "The orchestrator there has a later version. Run the command from that newer folder instead."]);
+    } else {
+      r.push(["“git has uncommitted changes”", "Commit or stash your work in the project, then run the install again."]);
+      r.push(["“an AI session used the harness”", "An AI worked in that project in the last 30 minutes. Close that session, wait, and run the command again. Pass " + C("--force-active") + " only when you are sure no session is running."]);
+      r.push(["“is inside the git repository”", "The folder is part of a larger project. Install in the folder the message names."]);
+      if (st.what !== "new") r.push(["The health check does not print READY", "Read the lines above it. If your tests were failing before the install and you accept that for now, run this from the harness folder:" + box(hm("install", p + " --known-red --allow-dirty --yes"))]);
+      r.push(["You want to undo the install", "Run these from the harness folder. The first shows what would be removed, the second removes it." + box(hm("uninstall", p + " --dry-run")) + box(hm("uninstall", p + " --yes")) + (gi ? " The Git repository stays." : "")]);
+    }
+    return r.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>"; }).join("");
+  }
+
+  var NOTE = {
+    powershell: "Commands start with .\\hm.cmd, which finds the right bash for you. Do not type bash in PowerShell: on Windows it often opens WSL instead.",
+    gitbash: "Right-click a folder and choose Open Git Bash here, or find it in the Start menu. Paste with Shift+Insert.",
+    wsl: "Use this only for projects stored inside Linux, such as ~/Apps, with the harness folder there too. For projects on drive C:, choose PowerShell or Git Bash. Their harness moves its own scripts into WSL when it can, so you lose no speed.",
+    unix: "Tested on Linux. Not tested on macOS yet, so read each plan with care there."
+  };
+  var FIELDS = {
+    existing: [["h", "Harness folder", "The folder that holds this harness"], ["existing", "Project folder", "The project to add it to"]],
+    "new": [["h", "Harness folder", "The folder that holds this harness"], ["new", "New project folder", "Empty, or not created yet"]],
+    folder: [["h", "Harness folder", "The folder that holds this harness"], ["folder", "Folder of projects", "The folder that contains them"], ["one", "Project to finish", "Used from the helper agents step on"]],
+    main: [["h", "Harness folder", "The folder that holds this harness"], ["main", "Folder for the new orchestrator", "A folder of its own, next to the projects"]]
+  };
+
+  function fields() {
+    $("paths").innerHTML = FIELDS[st.what].map(function (x) { return "<label>" + x[1] + '<input type="text" spellcheck="false" autocomplete="off" data-k="' + x[0] + '" value="' + esc(fam()[x[0]]) + '"><small>' + x[2] + "</small></label>"; }).join("");
+  }
+  function render() {
+    var s = S[st.what]();
+    $("title").innerHTML = s.title; $("intro").innerHTML = s.intro; $("steps").innerHTML = s.steps;
+    $("map").innerHTML = map(); $("trouble").innerHTML = trouble(); $("whereNote").textContent = NOTE[st.where];
+    var ps = FIELDS[st.what].map(function (x) { return tidy(fam()[x[0]]); }), w = "";
+    if (!isWin() && ps.some(function (p) { return /^[A-Za-z]:/.test(p); })) w = "That is a Windows path. Choose PowerShell or Git Bash for it, or type a path such as ~/Apps/ProjectA.";
+    else if (isPS() && ps.some(function (p) { return /[&^%!<>|]/.test(p); })) w = "This folder name has a character that Windows commands read in a special way. Choose Git Bash for it.";
+    else if (ps.some(function (p) { return p && !/^([A-Za-z]:[\\/]|[~\/])/.test(p); })) w = "Type the full path, such as " + (isWin() ? "C:\\Apps\\ProjectA." : "~/Apps/ProjectA.");
+    $("pathWarn").textContent = w;
+  }
+  function choose(push) {
+    document.querySelectorAll("input[type=radio]").forEach(function (r) { r.checked = st[r.name] === r.value; });
+    fields(); render();
+    if (push) try { history.replaceState(null, "", "#" + st.what + "/" + st.where); } catch (e) { /* some browsers refuse this for local files */ }
+  }
+  function fromHash() {
+    var a = location.hash.slice(1).split("/");
+    if (WHAT.indexOf(a[0]) >= 0) st.what = a[0];
+    if (WHERE.indexOf(a[1]) >= 0) st.where = a[1];
+    choose(false);
+  }
+
+  function oldCopy(t) {
+    var a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0";
+    document.body.appendChild(a); a.select(); var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    a.remove(); return ok;
+  }
+  function copy(b) {
+    var pre = b.previousElementSibling, t = pre.textContent;
+    var done = function (ok) {
+      b.textContent = ok ? "Copied" : "Press Ctrl+C"; b.className = ok ? "ok" : "no"; $("live").textContent = ok ? "Copied" : "Could not copy. The text is selected: press Ctrl+C.";
+      if (!ok) { var r = document.createRange(); r.selectNodeContents(pre); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+      else b.focus({ preventScroll: true });
+      setTimeout(function () { b.textContent = "Copy"; b.className = ""; }, 2000);
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(oldCopy(t)); });
+    else done(oldCopy(t));
+  }
+
+  document.addEventListener("change", function (e) { if (e.target.type === "radio") { st[e.target.name] = e.target.value; choose(true); } });
+  $("paths").addEventListener("input", function (e) { fam()[e.target.dataset.k] = e.target.value; render(); });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.pick) { pick = +b.dataset.pick; render(); document.querySelector('[data-pick="' + pick + '"]').focus(); }
+    else if (b.closest(".cmd")) copy(b);
+  });
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+})();
+</script>
+</body>
+</html>

@@ -10,6 +10,10 @@ One harness for every project and every AI coding tool.
 
 ## Quick start
 
+New here? Open [docs/install-guide.html](docs/install-guide.html) in a browser: pick what you have (an
+existing project, a new folder, a folder of projects, or a Main Orchestrator to set up) and your terminal,
+and copy each command.
+
 From Git Bash, macOS or Linux:
 
     bash bin/install.sh ../MyProject --dry-run     # see the plan

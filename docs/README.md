@@ -6,6 +6,7 @@
 |---|---|
 | `LEAN-DESIGN.md` | The harness as built: layout, what each script does, what was tested for each version, known limits |
 | `harness-diagram.html` | One picture of it (open it in a browser): the main harness, the projects, one session, team mode and the 1.7.0 parts |
+| `install-guide.html` | Step-by-step installation (open it in a browser): four situations; PowerShell, Git Bash, WSL, macOS and Linux; copy buttons |
 | `../README.md`, `../INSTALL.md` | What it does and how to install, upgrade and use it |
 | `specs/`, `plans/` | The design and build plan of team mode (1.4.0) |
 
