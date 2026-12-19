@@ -216,6 +216,7 @@ write_index() {
       if ! is_ours "$dir"; then printf '| %s | `%s` | | not found | | | | | | |\n' "$name" "$path"; continue; fi
       (
         stack="$(detect_stack "$dir")"
+        HX_WSL=0   # read it here: a 1.7.0+ lib.sh would otherwise re-run the calling script in WSL
         . "$dir/harness/bin/lib.sh"
         printf '| %s | `%s` | %s | %s | `%s` | %s | %s | %s | %s | %s |\n' "$name" "$path" "$stack" \
           "$(tr -d '\r\n' < "$dir/harness/VERSION")" "${TEST_COMMAND:-not set}" \

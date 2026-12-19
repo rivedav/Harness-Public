@@ -36,6 +36,8 @@ step "1. Install into a path with spaces and &"
 ok "install" bash "$M/bin/install.sh" "$P" --test-cmd "bash test.sh" --yes
 has "the Kickoff names the Windows path (cygpath -w)" "cd \"$WP\""
 ( cd "$P" && git add -A && git commit -q -m install ) || fail "commit the install"
+V="$(tr -d '\r\n' < "$SRC/package/harness/VERSION")"
+OUT="$(cat "$M/brain/INDEX.md")"; has "the project index has the project's row" "| proj | \`$MP\` | unknown | $V |"
 
 step "2. A CRLF config.sh"
 C="$P/harness/config.sh"; sed 's/$/\r/' "$C" > "$SCR/crlf" && cp "$SCR/crlf" "$C"
@@ -52,7 +54,17 @@ printf '@echo off\r\ncd /d "%s"\r\ncall harness\\hx.cmd feature add "Two words t
 ok "harness\\hx.cmd with arguments that have spaces" cmd.exe //c "$(cygpath -w "$SCR/hx.bat")"
 OUT="$(cat "$P/harness/features.json")"; has "the title arrived whole" '"Two words title"'; has "the criterion arrived whole" 'it works, with a comma'
 printf '@echo off\r\ncall "%s\\hm.cmd" status\r\nexit /b %%ERRORLEVEL%%\r\n' "$WM" > "$SCR/hm.bat"
-ok "hm.cmd status from a main harness path with spaces" cmd.exe //c "$(cygpath -w "$SCR/hm.bat")"; has "it lists the project" "proj"
+ok "hm.cmd status from a main harness path with spaces" cmd.exe //c "$(cygpath -w "$SCR/hm.bat")"
+eq "status: one row for the project, with its version" "$(printf '%s\n' "$OUT" | grep -cE "^proj +$V ")" "1"
+eq "status: one table" "$(printf '%s\n' "$OUT" | grep -c '^PROJECT ')" "1"
+
+step "4b. The main harness reads every project, also those after one whose scripts run in WSL"
+printf 'second\t%s/second\t%s\t2026-01-01\n' "$(cygpath -m "$SCR")" "$V" >> "$M/brain/registry.tsv"
+bash -c '. "$1/bin/lib.sh"; write_index' "$M/bin/x.sh" "$M"
+OUT="$(cat "$M/brain/INDEX.md")"; has "index: the first project" "| proj | "; has "index: the next project" "| second | "
+OUT="$(bash "$M/bin/status.sh" 2>&1)"; has "status: the next project" "second "
+OUT="$(bash "$M/bin/status.sh" --json 2>&1)"; has "status --json: the first project" '"name": "proj"'; has "status --json: the next project" '"name": "second"'
+OUT="$(bash "$M/bin/scorecard.sh" 2>&1)"; has "scorecard: the first project" "== proj =="; has "scorecard: the next project" "== second =="
 
 step "5. A clone with core.autocrlf=true"
 ( cd "$P" && git add -A && git commit -q -m feature ) >/dev/null 2>&1

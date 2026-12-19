@@ -16,8 +16,9 @@ while IFS="$(printf '\t')" read -r name path version installed; do
     echo "(harness $(tr -d '\r\n' < "$dir/harness/VERSION") has no scorecard; upgrade it with install)"
     continue
   fi
-  bash "$dir/harness/bin/score.sh" "$@" | sed -n '1,/^$/p' | sed '/^$/d'
-  grep -q -- "--time" "$dir/harness/bin/score.sh" 2>/dev/null && bash "$dir/harness/bin/score.sh" --time --short "$@"
+  # < /dev/null: a script that runs in WSL would read the rest of the project list from this loop.
+  bash "$dir/harness/bin/score.sh" "$@" < /dev/null | sed -n '1,/^$/p' | sed '/^$/d'
+  grep -q -- "--time" "$dir/harness/bin/score.sh" 2>/dev/null && bash "$dir/harness/bin/score.sh" --time --short "$@" < /dev/null
 done <<EOT
 $(reg_list)
 EOT

@@ -15,7 +15,8 @@ if [ "${1:-}" = "--json" ]; then
     dir="$(reg_resolve "$path")"
     [ $first -eq 1 ] || printf ',\n'; first=0
     printf '    {"name": %s, "registered_path": %s, "upgrade_available": %s, "status": ' "$(json_str "$name")" "$(json_str "$path")" "$([ -f "$dir/harness/VERSION" ] && [ "$(tr -d '\r\n' < "$dir/harness/VERSION")" != "$(pkg_version)" ] && json_str "$(pkg_version)" || echo null)"
-    if [ -f "$dir/harness/bin/status.sh" ]; then bash "$dir/harness/bin/status.sh" --json | sed '1!s/^/    /' | sed -e '$s/$/}/'
+    # < /dev/null: a script that runs in WSL would read the rest of the project list from this loop.
+    if [ -f "$dir/harness/bin/status.sh" ]; then bash "$dir/harness/bin/status.sh" --json < /dev/null | sed '1!s/^/    /' | sed -e '$s/$/}/'
     elif is_ours "$dir"; then printf 'null, "note": "harness %s; upgrade for status"}' "$(tr -d '\r\n' < "$dir/harness/VERSION")"
     else printf 'null, "note": "no harness found"}'; fi
   done <<EOF
@@ -38,6 +39,7 @@ while IFS="$(printf '\t')" read -r name path version installed; do
   fi
   # A sub-shell per project so one project's config cannot leak into the next.
   (
+    HX_WSL=0   # read it here: a 1.7.0+ lib.sh would otherwise re-run this script in WSL
     . "$dir/harness/bin/lib.sh"
     v="$(tr -d '\r\n' < "$dir/harness/VERSION")"; [ "$v" = "$PV" ] || v="$v*"
     printf '%-22s %-8s %-8s %-4s %-5s %-5s %-8s %s\n' "$name" \
