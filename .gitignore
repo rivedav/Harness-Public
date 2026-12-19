@@ -1,3 +1,5 @@
 # Local activity log of the main harness (one machine), like a project's progress/events.log
 brain/events.log
+# Files replaced by install-main on an upgrade
+.upgrade-backup/
 *.tmp

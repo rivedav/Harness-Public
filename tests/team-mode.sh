@@ -2,7 +2,7 @@
 # tests/team-mode.sh — fixture tests for the harness on throwaway git projects.
 #   bash tests/team-mode.sh <scratch-folder> ["5 6"]   (optional: only these sections; 2 needs 1)
 # Copies the main harness (bin/, package/) into <scratch-folder>/main with an empty brain, so the
-# real brain, registry and projects are never touched. Exit 0 = every check passed.
+# real brain, registry and projects are never touched (section 50 also copies the other core files). Exit 0 = every check passed.
 # Several sections at once, each in its own scratch folder (helps where process starts are cheap;
 # on a machine where they slow down system-wide, as measured on one Windows machine, it does not):
 #   bash tests/run-sections.sh <scratch-folder> "4 10 24" [jobs]
@@ -2485,6 +2485,95 @@ rm -f "$P/harness/progress/.wsl_ok"
 cfg "$P" 'RUN_IN_WSL="no"'
 ( cd "$P" && MSYSTEM=MINGW64 bash harness/bin/feature.sh list >/dev/null 2>&1 ); eq "RUN_IN_WSL=\"no\": no probe at all" "$([ -f "$P/harness/progress/.wsl_ok" ] && echo probed || echo none)" "none"
 eq "the .wsl_ok record is not saved in git" "$(cd "$P" && git check-ignore -q harness/progress/.wsl_ok && echo ignored)" "ignored"
+fi
+
+if want 50; then
+echo "== 50. install-main: a standalone Main Orchestrator =="
+# A source with a brain in use and private local files: none of it may reach the new one.
+MS="$SCR/Source Main"; mkdir -p "$MS/brain/skills/secret" "$MS/.claude/worktrees/x"
+cp -R "$SRC/bin" "$SRC/package" "$SRC/hm.cmd" "$SRC/AGENTS.md" "$SRC/CLAUDE.md" "$SRC/INSTALL.md" "$SRC/.gitignore" "$SRC/.gitattributes" "$MS/"
+cp -R "$SRC/.claude/skills" "$MS/.claude/"
+printf '# name\tpath\tversion\tinstalled\nSENTINEL\t/nowhere\t1.0.0\t2026-01-01\n' > "$MS/brain/registry.tsv"
+printf -- '- G0001 | 2026-01-01 | SENTINEL | x | SENTINEL lesson\n' > "$MS/brain/lessons.md"
+echo SENTINEL > "$MS/brain/skills/secret/SKILL.md"
+echo '{"SENTINEL": 1}' > "$MS/.claude/settings.local.json"; echo SENTINEL > "$MS/.claude/worktrees/x/f"; echo SENTINEL > "$MS/bin/left.tmp"
+IM() { bash "$MS/bin/hm.sh" install-main "$@" < /dev/null; }
+tree() { ( cd "$1" && find . -type f -exec cksum {} + | LC_ALL=C sort -k 3 ) | cksum; }
+src0="$(tree "$MS")"
+
+no "no target is refused" IM; has "says how to use it" "usage: install-main.sh"
+no "an unknown option is refused" IM "$SCR/x" --nope
+no "a parent folder that does not exist is refused (typing slip)" IM "$SCR/no such/Harness" --yes; has "names the parent" "no such"
+O="$SCR/New Apps/Harness"; mkdir -p "$SCR/New Apps"
+ok "dry run for a folder that does not exist yet" IM "$O" --dry-run
+has "the plan names the script files" "bin/"; has "and the empty brain" "brain/"; has "says nothing changed" "nothing was changed"
+eq "the dry run created nothing" "$([ -e "$O" ] && echo made || echo none)" "none"
+no "without --yes and without a terminal nothing is applied" IM "$O"; eq "exit 3, like install" "$RC" "3"
+eq "still nothing there" "$([ -e "$O" ] && echo made || echo none)" "none"
+ok "a new Main Orchestrator" IM "$O" --yes
+eq "every core file is there" "$(for f in bin/hm.sh bin/install-main.sh package/harness/VERSION package/harness/.gitignore hm.cmd AGENTS.md CLAUDE.md INSTALL.md .gitignore .gitattributes .claude/skills/harness/SKILL.md; do [ -f "$O/$f" ] || printf '%s ' "$f"; done)" ""
+eq "package/ is the same" "$(diff -r "$MS/package" "$O/package" 2>&1)" ""
+eq "the scripts stay executable" "$([ -x "$O/bin/install.sh" ] && echo yes)" "yes"
+eq "brain/ exists and is empty" "$([ -d "$O/brain" ] && ls -A "$O/brain" | wc -l | tr -d ' ')" "0"
+eq "nothing private came along" "$(grep -rl SENTINEL "$O" 2>/dev/null)" ""
+eq "no local settings, worktrees or temporary files" "$(find "$O" -name 'settings.local.json' -o -name worktrees -o -name '*.tmp')" ""
+eq "the source is unchanged" "$(tree "$MS")" "$src0"
+ok "the new one runs: status" bash "$O/bin/hm.sh" status; has "with no projects" "0 project(s) registered"
+NP="$SCR/New Apps/app"; mkdir -p "$NP"; printf 'echo ok\n' > "$NP/test.sh"; ( cd "$NP" && git init -q -b main && git add -A && git commit -q -m init )
+ok "and installs the harness in a project" env HX_REGISTER_TEMP=1 bash "$O/bin/hm.sh" install "$NP" --test-cmd "bash test.sh" --yes
+eq "registered in its own brain, next to it" "$(grep -c '\.\./app' "$O/brain/registry.tsv")" "1"
+eq "and not in the source's" "$(tree "$MS")" "$src0"
+
+# Upgrade: the brain stays byte for byte, replaced files are kept aside, added files stay.
+printf 'my lesson\r\nno final newline' > "$O/brain/lessons.md"; b0="$(tree "$O/brain")"
+ok "a second run finds nothing to do" IM "$O" --yes; has "says so" "Nothing to change"
+echo "my note" >> "$O/AGENTS.md"; echo "my role" > "$O/package/harness/roles/my-role.md"
+echo 1.0.0 > "$O/package/harness/VERSION"; rm "$O/bin/report.sh"
+ok "an upgrade" IM "$O" --dry-run; has "names both versions" "1.0.0 -> $(tr -d '\r\n' < "$MS/package/harness/VERSION")"
+has "lists a replaced file" "update  AGENTS.md"; has "lists a missing file" "create  bin/report.sh"; has "lists the user's own file as kept" "package/harness/roles/my-role.md"
+eq "the dry run left the old version" "$(cat "$O/package/harness/VERSION")" "1.0.0"
+ok "apply the upgrade" IM "$O" --yes
+eq "AGENTS.md is the new one" "$(cmp "$MS/AGENTS.md" "$O/AGENTS.md" && echo same)" "same"
+eq "the replaced copy is kept in .upgrade-backup" "$(cat "$O"/.upgrade-backup/*/AGENTS.md 2>/dev/null | tail -n 1)" "my note"
+eq "the user's added role stays" "$(cat "$O/package/harness/roles/my-role.md")" "my role"
+eq "brain/ is byte for byte the same" "$(tree "$O/brain")" "$b0"
+eq "a git repository ignores the backup" "$(cd "$O" && git init -q . && git check-ignore -q .upgrade-backup/x && echo ignored)" "ignored"
+echo 99.0.0 > "$O/package/harness/VERSION"
+no "a newer Main Orchestrator is not downgraded" IM "$O" --yes; has "says which is newer" "99.0.0"
+cp "$MS/package/harness/VERSION" "$O/package/harness/VERSION"
+
+# The guard: a folder that directly contains projects.
+PF="$SCR/Parent"; mkdir -p "$PF/shop/.git" "$PF/docs"
+no "a folder with a git project in it is refused" IM "$PF" --yes
+has "recommends its own folder" "$PF/Harness"; has "names the project" "shop"; has "names the override" "--allow-projects"
+eq "nothing was written" "$(ls -A "$PF" | tr '\n' ' ')" "docs shop "
+no "the dry run is refused too" IM "$PF" --dry-run
+PF2="$SCR/Parent2"; mkdir -p "$PF2/a/harness"; echo 1.0.0 > "$PF2/a/harness/VERSION"
+no "a project known by its harness" IM "$PF2" --yes; has "recommends its own folder" "$PF2/Harness"
+PF3="$SCR/Parent3"; mkdir -p "$PF3/a"; echo '{}' > "$PF3/a/package.json"
+no "a project known by its package.json" IM "$PF3" --yes; has "recommends its own folder" "$PF3/Harness"
+no "a folder that already has an orchestrator next to its projects" IM "$SCR/New Apps" --yes; has "points at that one" "already has a Main Orchestrator: $O"
+ok "the recommended folder works" IM "$PF/Harness" --yes
+ok "--allow-projects overrides the guard" IM "$PF3" --allow-projects --yes
+has "and says what it means" "every project below"
+eq "installed beside the project" "$([ -f "$PF3/bin/hm.sh" ] && [ "$(ls -A "$PF3/a")" = package.json ] && echo yes)" "yes"
+rm "$PF3/bin/report.sh"; ok "its upgrade needs no override" IM "$PF3" --yes
+
+# Never on top of something else.
+no "the source itself" IM "$MS" --yes; has "says so" "this Main Orchestrator itself"
+no "a folder inside the source" IM "$MS/docs2" --yes
+no "a project (it has code)" IM "$PF3/a" --yes; has "says it is a project" "is a project"
+CF="$SCR/Conflict"; mkdir -p "$CF"; echo "my rules" > "$CF/AGENTS.md"
+no "files of the same name that are not ours" IM "$CF" --yes; has "names the file" "AGENTS.md"
+eq "they are untouched" "$(cat "$CF/AGENTS.md") $(ls -A "$CF")" "my rules AGENTS.md"
+no "a project's harness folder (the same folder as Harness on Windows)" IM "$NP/harness" --yes
+echo x > "$SCR/afile"; no "a file is not a folder" IM "$SCR/afile" --yes
+
+# A Main Orchestrator is never taken for a project by the other commands.
+( cd "$PF/Harness" && git init -q -b main && git add -A && git commit -q -m main )
+OUT="$(bash "$MS/bin/scan.sh" "$PF" 2>&1)"; eq "scan skips it" "$(printf '%s\n' "$OUT" | grep '^Harness ' | awk '{print $2}')" "skip"
+OUT="$(bash "$MS/bin/install-all.sh" "$PF" 2>&1)"; has "install-all leaves it alone" "Harness: a Main Orchestrator"
+no "install refuses it" bash "$MS/bin/install.sh" "$PF/Harness" --yes; has "points to install-main" "install-main"
 fi
 
 if want 31; then

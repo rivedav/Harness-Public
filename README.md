@@ -17,6 +17,7 @@ From Git Bash, macOS or Linux:
     bash bin/install.sh ../MyProject --profile saas-multitenant --dry-run   # with the multi-tenant SaaS guardrails
     bash bin/scan.sh ..                            # look at every project in a folder (read-only)
     bash bin/install-all.sh ..                     # plan for every project; add --yes to apply
+    bash bin/install-main.sh ../../Other/Harness --dry-run   # a Main Orchestrator (a folder like this one) elsewhere
     bash bin/status.sh                             # all projects (also brain/INDEX.md)
     bash bin/status.sh --json                      # the same, for a dashboard or app
     bash bin/skills.sh                             # every skill, global and per project
@@ -31,7 +32,14 @@ From Windows PowerShell or cmd:
     .\hm.cmd install C:\Apps\MyProject --dry-run
     .\hm.cmd status
 
-New empty folder: add `--git-init`. Full procedure: `INSTALL.md`.
+New empty folder: add `--git-init`. Full procedure: `INSTALL.md`. Or open the AI here and type
+`/harness`: a menu where you only pick choices. A picture of it all: `docs/harness-diagram.html`.
+
+**A standalone Main Orchestrator.** `install-main <folder>` sets up, or upgrades, another folder like
+this one: the scripts, the package and the menu, with an empty `brain/`. This folder's projects and
+lessons are never copied, and an upgrade never touches the target's `brain/`. Give it a folder of its
+own next to the projects (`C:\Apps\Harness`). A folder that directly contains projects is refused, with
+`<folder>/Harness` recommended, unless you pass `--allow-projects` (`INSTALL.md`, section Y).
 
 ## How it works
 
@@ -41,7 +49,10 @@ Every session, in any AI, follows the same loop from the project's `AGENTS.md`:
    work, next feature, recent lessons (project and global).
 2. **Checkpoint** — `feature.sh start` records the git commit the work starts from.
 3. **Execute and review** — implementer writes and keeps the docs current, reviewer checks;
-   `feature.sh check` counts failing runs and hands a stuck feature to the user. Specialist
+   `feature.sh check` counts failing runs and hands a stuck feature to the user. While building it can
+   run a fast subset (`QUICK_TEST_COMMAND`); `done` always runs the full tests. Before any reviewer
+   starts, the **pre-review gate** (`feature.sh ready`, `PRE_REVIEW`) runs lint, type checks and the
+   approved checks, which costs no AI tokens, and the review is refused until it passed. Specialist
    reviewers join when the changed files call for them (database, tests), and a sanity checker
    looks at the whole before a release. In team mode (`PARALLEL` above 1; new projects start with
    5) the leader works in batches: read-only scouts, a plan `batch.sh check` accepts, several
@@ -53,7 +64,8 @@ Every session, in any AI, follows the same loop from the project's `AGENTS.md`:
    moves only when every criterion shipped (or you accepted the difference) and the tests pass once.
    One documentation pass runs before the pull request. An upgraded project keeps a review per task
    and a pass per batch until it adds the settings (`INSTALL.md`, section E). Commands that share a test
-   database or a port queue through `feature.sh serial`. Team mode commits on its own
+   database or a port queue through `feature.sh serial`; a resource with **lanes**
+   (`SERIAL_RESOURCES="e2e-lane:3"`) lets that many run at once, each told its lane in `HX_LANE`. Team mode commits on its own
    `harness/<id>` branches and moves your branch forward on `done`; with `PARALLEL=1` the harness
    never commits.
 4. **Persist** — `feature.sh done` refuses unless tests pass, the review approves and the docs
@@ -62,7 +74,14 @@ Every session, in any AI, follows the same loop from the project's `AGENTS.md`:
    A lesson after a REJECT or a finding names its root cause; the next builder of the same files is
    shown it, and a cause that comes twice leads to a proposed automatic check that only you approve.
    `score.sh --batches` compares batches by review mode: time, review and fix rounds, escaped
-   defects, and tokens where the AI tool shows them.
+   defects, and tokens where the AI tool shows them. `score.sh --time` shows where the time went: test
+   runs, checks, waits for a lane or a test slot, and the gap before each review.
+
+**On Windows** the project's harness scripts move themselves to WSL when it is installed and usable,
+because programs start much faster there. The project's own commands (tests, lint, builds) still run in
+Git Bash with the Windows tools, and git stays the Windows git. Without WSL everything runs in Git Bash;
+`RUN_IN_WSL="no"` in `harness/config.sh`, or `HX_WSL=0` for one command, keeps it there. The main
+harness's own commands always run in Git Bash.
 
 A **profile** (`package/profiles/<name>/`) adds guardrails for one kind of product. The one shipped,
 `saas-multitenant`, adds a security reviewer (a report of its own for each high-risk feature, one
@@ -108,6 +127,6 @@ Hooks are a guardrail against mistakes, not a security boundary.
 
 ## Status
 
-Version 1.6.0 (no combined final check when every task on the integration branch was reviewed on its own, no second test run at `close --pr` on the commit `done` already tested, and implementers run every check their change can break before hand-off). 1.5.0 (team mode is on in new projects, with up to 5 features at once; serial resources with a queue; low-risk work may run beside one high-risk task; cheaper starting models; three specialist roles, `db-reviewer`, `test-reviewer` and `sanity-checker`; the `saas-multitenant` profile; combined reviews for low- and medium-risk tasks and one documentation pass per pull request; one final check per pull request on an integration branch, fix-only re-reviews, lessons with root causes and proposed automatic checks, and `score.sh --batches`. Upgraded projects keep their settings. 1.4.0 added team mode: scouts, checked batches, models chosen by risk with step-ups, test slots, parking, a documentation pass per batch; 1.3.0 added parallel features: several in progress at once, each in its own git worktree; 1.2.5 added `skills.sh` to settle overlapping or contradicting skills; 1.2.4 added the arbiter and the escalation ladder for disagreements between agents, and a model per agent; 1.2.3 added the done gate for added agents, the state lock and the leader's arbitration rules; 1.2.2 added automatic upgrades of untouched files, `role.sh add` and skill conflict checks). The scripts and hooks were tested on Windows 11 (Git Bash, PowerShell, cmd) with
-fixture projects; section 6 of `docs/LEAN-DESIGN.md` says what was tested for each version. Not yet tested: macOS and Linux, and the hooks running inside Claude Code and
+Version 1.7.0 (`score.sh --time`, the pre-review gate, `QUICK_TEST_COMMAND`, lanes for serial resources, the WSL route on Windows, and `install-main`; an upgraded project keeps its settings, so the gate is off there until it sets `PRE_REVIEW="yes"`). 1.6.0 (no combined final check when every task on the integration branch was reviewed on its own, no second test run at `close --pr` on the commit `done` already tested, and implementers run every check their change can break before hand-off). 1.5.0 (team mode is on in new projects, with up to 5 features at once; serial resources with a queue; low-risk work may run beside one high-risk task; cheaper starting models; three specialist roles, `db-reviewer`, `test-reviewer` and `sanity-checker`; the `saas-multitenant` profile; combined reviews for low- and medium-risk tasks and one documentation pass per pull request; one final check per pull request on an integration branch, fix-only re-reviews, lessons with root causes and proposed automatic checks, and `score.sh --batches`. Upgraded projects keep their settings. 1.4.0 added team mode: scouts, checked batches, models chosen by risk with step-ups, test slots, parking, a documentation pass per batch; 1.3.0 added parallel features: several in progress at once, each in its own git worktree; 1.2.5 added `skills.sh` to settle overlapping or contradicting skills; 1.2.4 added the arbiter and the escalation ladder for disagreements between agents, and a model per agent; 1.2.3 added the done gate for added agents, the state lock and the leader's arbitration rules; 1.2.2 added automatic upgrades of untouched files, `role.sh add` and skill conflict checks). The scripts and hooks were tested on Windows 11 (Git Bash, PowerShell, cmd) and Linux (WSL) with
+fixture projects; section 6 of `docs/LEAN-DESIGN.md` says what was tested for each version. Not yet tested: macOS, and the hooks running inside Claude Code and
 Codex themselves (they were tested with sample payloads). See `docs/LEAN-DESIGN.md`.

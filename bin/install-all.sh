@@ -48,6 +48,8 @@ for d in "$P"/*/; do
 "; continue; fi
   if in_list "$name" "$SKIP"; then LEFT="$LEFT  - $name: in --skip
 "; continue; fi
+  if is_main "$d"; then LEFT="$LEFT  - $name: a Main Orchestrator, not a project (upgrade it with install-main)
+"; continue; fi
   if [ -f "$d/harness/bin/install-all.sh" ]; then LEFT="$LEFT  - $name: holds a main harness (a folder of projects, not a project)
 "; continue; fi
   if [ -e "$d/harness" ] && ! is_ours "$d"; then LEFT="$LEFT  - $name: has a harness/ folder that is not ours

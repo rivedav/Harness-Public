@@ -1,8 +1,35 @@
 # Harness design documents
 
-**Status: design draft, 2026-12-11.** Nothing described here has been built. No command in these documents has been executed, and no statement about an AI coding agent's behaviour has been tested against that agent; such statements are claims from the tools' documentation as read on that date.
+**What is built: Harness 1.7.0.** Start with these:
 
-> **Read `LEAN-DESIGN.md` first.** It describes the harness that was actually built (version 1.3.0, in the folder above this one): a small, shell-only, AGENTS.md-first design. Everything below this note describes an earlier, larger design that was **not** built and is kept only as background.
+| File | Contents |
+|---|---|
+| `LEAN-DESIGN.md` | The harness as built: layout, what each script does, what was tested for each version, known limits |
+| `harness-diagram.html` | One picture of it (open it in a browser): the main harness, the projects, one session, team mode and the 1.7.0 parts |
+| `../README.md`, `../INSTALL.md` | What it does and how to install, upgrade and use it |
+| `specs/`, `plans/` | The design and build plan of team mode (1.4.0) |
+
+In 1.7.0:
+
+- **Team mode** builds several features at once, each in its own git worktree, and checks the whole pull
+  request once before your branch moves (`INSTALL.md`, section W).
+- **Serial lanes:** commands that share a database or port queue through `feature.sh serial`;
+  `SERIAL_RESOURCES="e2e-lane:3"` allows three at once, each with its own `HX_LANE`.
+- **Pre-review gate:** `feature.sh ready` runs the static and approved checks before any reviewer starts
+  (`PRE_REVIEW`, `PRE_REVIEW_COMMAND`).
+- **`QUICK_TEST_COMMAND`:** fast tests for `feature.sh check`; `done` and `close --pr` run the full
+  `TEST_COMMAND`.
+- **`score.sh --time`:** where the time went, with the waits kept apart.
+- **WSL route on Windows:** a project's harness scripts run in WSL when they can; its own commands stay in
+  Git Bash (`RUN_IN_WSL="no"` or `HX_WSL=0` turns it off).
+- **`install-main`:** sets up or upgrades a standalone Main Orchestrator with an empty memory of its own
+  (`INSTALL.md`, section Y).
+
+# The earlier, larger design (not built)
+
+**Status: design draft, 2026-12-11.** Nothing described from here on has been built. No command in these documents has been executed, and no statement about an AI coding agent's behaviour has been tested against that agent; such statements are claims from the tools' documentation as read on that date.
+
+> **Read `LEAN-DESIGN.md` first.** It describes the harness that was actually built (version 1.7.0, in the folder above this one): a small, shell-only, AGENTS.md-first design. Everything below this note describes an earlier, larger design that was **not** built and is kept only as background.
 
 ## What this is
 

@@ -49,6 +49,7 @@ done
 [ -d "$T" ] || die "not a folder: $T"
 T="$(abs_dir "$T")"
 [ "$T" = "$MAIN_DIR" ] && die "that is the main harness folder itself, not a project"
+is_main "$T" && die "$T is a Main Orchestrator, not a project. To upgrade it: install-main \"$T\". Nothing changed."
 case "$T/" in "$MAIN_DIR"/bin/*|"$MAIN_DIR"/package/*|"$MAIN_DIR"/brain/*|"$MAIN_DIR"/docs/*) die "that folder is part of the main harness, not a project";; esac
 [ "$T" = "$(dirname "$MAIN_DIR")" ] && die "that is the parent folder of all projects. Install into one project folder at a time."
 # A folder that holds other projects is a parent, not a project.

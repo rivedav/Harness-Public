@@ -5,7 +5,7 @@
 # This file installs ONE project (process starts are slow on Windows) and checks what only Windows has:
 # paths with spaces and "&", cygpath (Windows paths in output and JSON), PowerShell reading
 # status --json, the .cmd wrappers run from cmd.exe (arguments with spaces), CRLF config files, and a
-# clone made with core.autocrlf=true; 1.7.0: the scripts in WSL with the commands in Git Bash, and
+# clone made with core.autocrlf=true; install-main with Windows paths; 1.7.0: the scripts in WSL with the commands in Git Bash, and
 # the Git Bash route (HX_WSL=0). Exit 0 = every check passed; it prints the time of each step.
 set -u
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -65,6 +65,17 @@ OUT="$(cat "$M/brain/INDEX.md")"; has "index: the first project" "| proj | "; ha
 OUT="$(bash "$M/bin/status.sh" 2>&1)"; has "status: the next project" "second "
 OUT="$(bash "$M/bin/status.sh" --json 2>&1)"; has "status --json: the first project" '"name": "proj"'; has "status --json: the next project" '"name": "second"'
 OUT="$(bash "$M/bin/scorecard.sh" 2>&1)"; has "scorecard: the first project" "== proj =="; has "scorecard: the next project" "== second =="
+
+step "4c. install-main from cmd.exe, with Windows paths"
+cp -R "$SRC/.claude" "$SRC/AGENTS.md" "$SRC/CLAUDE.md" "$SRC/INSTALL.md" "$SRC/.gitignore" "$SRC/.gitattributes" "$M/"
+WS="$(cygpath -w "$SCR")"
+im() { printf '@echo off\r\ncall "%s\\hm.cmd" install-main %s\r\nexit /b %%ERRORLEVEL%%\r\n' "$WM" "$1" > "$SCR/im.bat"; OUT="$(cmd.exe //c "$(cygpath -w "$SCR/im.bat")" < /dev/null 2>&1)"; RC=$?; }
+im "\"$WS\\My App & Co\" --yes"; eq "a folder of projects is refused" "$RC" "1"; has "recommends its own folder" "$(cygpath -m "$SCR")/My App & Co/Harness"
+im "\"$WS\\My App & Co\\Harness\" --yes"; eq "a new Main Orchestrator in a folder that did not exist" "$RC" "0"
+has "the next step names the Windows path" "cd \"$WS\\My App & Co\\Harness\""
+O="$SCR/My App & Co/Harness"; eq "its files are there and its brain is empty" "$([ -f "$O/package/harness/VERSION" ] && [ -f "$O/.claude/skills/harness/SKILL.md" ] && [ -d "$O/brain" ] && ls -A "$O/brain" | wc -l | tr -d ' ')" "0"
+im "\"$WS\\my app & co\\harness\" --yes"; has "another letter case: the same one, up to date" "Nothing to change"
+im "\"$WS\\MAIN HARNESS\" --yes"; eq "the source itself in another letter case is refused" "$RC" "1"
 
 step "5. A clone with core.autocrlf=true"
 ( cd "$P" && git add -A && git commit -q -m feature ) >/dev/null 2>&1

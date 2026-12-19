@@ -89,10 +89,12 @@ There is one main harness for all of them, and one independent `harness/` inside
    path either way, so the whole tree stays movable.
    - **Sibling** (recommended): the main harness is a folder next to the projects, for example
      `C:\Apps\Harness` beside `C:\Apps\ProjectA`. Its instructions stay out of project sessions.
-   - **Parent**: copy `bin/`, `package/`, `brain/`, `hm.cmd`, `AGENTS.md`, `CLAUDE.md` and
-     `INSTALL.md` into the folder that contains the projects. Start the AI there to act as the
+     To make one: `bash bin/install-main.sh C:/Apps/Harness --dry-run`, then `--yes` (section Y).
+   - **Parent**: the main harness is the folder that contains the projects:
+     `bash bin/install-main.sh <folder> --allow-projects`. Start the AI there to act as the
      orchestrator. Trade-off: Claude Code also loads that `AGENTS.md` into every project session
-     below it, including projects that do not use the harness.
+     below it, including projects that do not use the harness. That is why `install-main` refuses
+     such a folder without `--allow-projects`.
 2. **Scan the folder** (read-only): `bash bin/scan.sh <folder>`. One line per sub-folder:
    whether it is a git project, whether it already has `AGENTS.md`/`CLAUDE.md`, the detected
    stack and test command, and what `install-all` would do with it (install, upgrade, current,
@@ -516,7 +518,7 @@ You do not copy folders or type the commands yourself, and you do not need to sa
 plan first": that step is built into the protocol. Just name the path.
 
 **Easiest: open the AI in the main harness folder** (`C:\Apps\Harness`) **and type `/harness`.** A
-main menu opens (install or upgrade, helper agents, my projects, share between projects), and from
+main menu opens (install or upgrade, a Main Orchestrator, helper agents, my projects, share between projects), and from
 there you only pick choices; the folder is picked from a list too (`.claude/skills/harness/SKILL.md`).
 
 Or say it directly, one of:
@@ -1233,3 +1235,40 @@ work has no security reviewer. Run `bash harness/bin/doctor.sh`, then commit.
 
 The folder name may hold letters, digits and `-`. Do not reuse the name of a file the package already ships. Keep it free of product and company names.
 Try it on a throwaway project first, with `--dry-run`: a second real run must say "Nothing to change".
+
+## Y. Set up or upgrade a Main Orchestrator
+
+A Main Orchestrator is a main harness folder of its own: the menu, the scripts, the package and an own
+memory (`brain/`). One serves all the projects of one person. Set up another for a separate group of
+projects, another team, or a folder on another computer.
+
+    bash bin/install-main.sh C:/Apps/Harness --dry-run     # the plan; changes nothing
+    bash bin/install-main.sh C:/Apps/Harness --yes         # set up, or upgrade the one that is there
+    .\hm.cmd install-main C:\Apps\Harness --dry-run        # the same from PowerShell or cmd
+
+Or type `/harness` and pick "Install or upgrade the harness, or set up a Main Orchestrator", then
+"Set up or upgrade a Main Orchestrator".
+
+**Which folder.** A folder of its own next to the projects, such as `C:\Apps\Harness` beside
+`C:\Apps\ProjectA`. The folder may be new; the folder above it must exist.
+
+| The folder | What `install-main` does |
+|---|---|
+| New or empty | Sets it up |
+| Already a Main Orchestrator | Upgrades it; refuses when that one is newer |
+| Directly contains projects (a sub-folder with `.git`, a harness, or a `package.json`, `go.mod` or similar) | Refuses and recommends `<folder>/Harness`. `--allow-projects` installs there anyway: Claude Code then loads its `AGENTS.md` and `CLAUDE.md` into every project below |
+| Has a Main Orchestrator in a sub-folder | Refuses and names that one (same override) |
+| Is a project, or has its own `AGENTS.md`, `bin/` files or others with the same names | Refuses; there is no override |
+
+**What it writes.**
+
+| Part | New | Upgrade |
+|---|---|---|
+| `bin/`, `package/`, `.claude/`, `hm.cmd`, `AGENTS.md`, `CLAUDE.md`, `INSTALL.md`, `.gitignore`, `.gitattributes` | Copied. Local settings (`*.local.json`), worktrees and `*.tmp` files are left out | Missing files are added and changed ones replaced. Each replaced file is first saved in `.upgrade-backup/<old version>-<time>/` (not saved in git) |
+| `brain/` | Created empty. The source's projects, lessons, catalog and skills are never copied | Never touched |
+| Files you added, such as a role in `package/harness/roles/` | | Kept and listed. A row you added to a file that was replaced (`package/harness/roles/index.md`) is in the backup: copy it back |
+
+It never commits, and changes nothing in the source or in any project. Projects keep reporting to the
+main harness that installed them; to move one, run `install <project>` from the new one.
+`scan`, `install-all` and `install` recognise a Main Orchestrator and leave it alone.
+To upgrade, run `install-main` from the newer copy and name the older one.

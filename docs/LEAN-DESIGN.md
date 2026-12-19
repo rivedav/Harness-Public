@@ -23,8 +23,8 @@ imports it). Nothing is installed per AI. Hooks are the one optional per-tool pa
 
     <main>/
       AGENTS.md, CLAUDE.md, README.md, INSTALL.md, hm.cmd
-      bin/        scan install install-all uninstall sync status report scorecard learn curate
-                  catalog skills hm lib  (.sh)
+      bin/        scan install install-all install-main uninstall sync status report scorecard learn
+                  curate catalog skills hm lib  (.sh)
       package/    AGENTS.block.md  CLAUDE.block.md  harness/   (the template)
                   profiles/<name>/   profile.sh  harness/  rows/   (added with install --profile)
       brain/      registry.tsv  INDEX.md  lessons.md  retired.md  catalog.md  skills/  events.log  archive/
@@ -229,6 +229,7 @@ end: each change is reviewed once, and one reviewer compares the whole pull requ
 | 1.5.0, final check | Tested on 2026-12-17 with `tests/team-mode.sh` (41 sections, 1375 checks). Linux (WSL, bash 5.0), all sections: 1374 pass; the other check needs the Windows tool `cygpath`. Windows Git Bash, only the new and affected sections (4, 10, 24, 32 to 41): no failing check in any of them (sections 35, 40 and 41: 87 of 87; the runs of the others were stopped after their sections had finished, so they printed no total; three checks of section 37 and 38 first failed in the test helper, fixed and rerun); the other sections were not rerun there for this change. New sections 36 to 41 cover the integration branch, `done` without a code review for low and medium tasks, the final report and its refusals, the user's acceptance, `fix`/`fixed`/`refix` and `MAX_FIX_ROUNDS`, root-cause lessons and approved checks, token and escaped-defect records, `score.sh --batches`, and the older modes unchanged. Not run: macOS, bash 3.2, a real AI session. |
 | 1.6.0 | Tested on 2026-12-18 with `tests/team-mode.sh` (43 sections, 1466 checks; commit ff09ee1). Linux (WSL, bash 5.0), all sections: 1465 pass; the other check needs the Windows tool `cygpath`. New sections 43 (all tasks high risk: no combined final check, no second test run on the tested commit, a sync or a commit by hand brings the check back, a high-risk task without its own security-reviewer PASS is not exempt, approved checks still run) and 44 (a low-risk task, or a risk raised later, keeps the report). `tests/windows.sh` on Windows Git Bash: 14 of 14. |
 | 1.7.0 | Tested on 2026-12-18 with `tests/team-mode.sh` (49 sections, 1578 checks). Linux (WSL Ubuntu, bash 5.0), all sections: 1577 pass; the other check needs the Windows tool `cygpath`. New sections 45 (timing), 46 (the pre-review gate), 47 (QUICK_TEST_COMMAND), 48 (lanes) and 49 (WSL route helpers and the fallback to Git Bash). `tests/windows.sh` on Windows 11 with Git Bash and WSL (Ubuntu 20.04): 24 of 24 in 44 s. Its new steps check both routes: a command run through WSL still runs in Git Bash with the Windows git; its exit code, an empty argument and one with spaces and "&" come back unchanged; messages show `C:/` paths; a hook started by a Windows path blocks in WSL; a stop ends the Windows test process; and `status --json` is the same in both routes. Measured on this PC, the same seven steps took 24 s in Git Bash and 6 s through WSL (`doctor` alone 12 s and 1 s). A force-kill of the Windows process tree can leave a project command running in both routes: Git Bash detaches what it runs. |
+| `install-main` (1.7.0) | Tested on 2026-12-19 with `tests/team-mode.sh` (50 sections, 1651 checks). Linux (WSL Ubuntu 24.04, bash 5.2), all sections in one run: 1650 pass; the other check needs the Windows tool `cygpath`. New section 50: a new folder, nothing of the source's brain or local settings copied, an upgrade with the brain byte for byte the same and replaced files saved, no downgrade, the guard for a folder of projects and its override, refusals on top of a project or other files, and `scan`, `install-all` and `install` leaving a Main Orchestrator alone. `tests/windows.sh` on Windows 11: 40 of 40 in 65 s; its new step 4c runs `install-main` through `hm.cmd` with Windows paths, spaces, "&" and another letter case. The wizard screens were not run with a real AI. |
 
 One defect found and fixed during testing: `grep -iF` crashes in the grep shipped with this
 Git for Windows (3.0), so `recall.sh` uses `awk` instead.
@@ -243,7 +244,7 @@ when no finished task had left a report; the full suite caught it and it was fix
   `commandWindows` from the project root, and that Codex treats exit 2 from `Stop` as Claude Code does.
 - That each AI tool actually loads the `AGENTS.md` block (INSTALL.md step G3 checks this per tool).
 - That the HTML comment markers are harmless in every tool.
-- macOS and Linux (the scripts avoid GNU-only options, but were only run in Git Bash).
+- macOS (the scripts avoid GNU-only options, but were run only in Git Bash and on Linux in WSL).
 - A real AI following the 1.2.0 steps: keeping the docs current, using `check`, `ask`, `docs`, and the catalog at a Kickoff.
 - A dashboard built on the JSON (none exists yet).
 - Antigravity CLI and Gemini CLI: no hook support is shipped for them; they get the `AGENTS.md` protocol only.

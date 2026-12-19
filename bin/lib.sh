@@ -173,6 +173,9 @@ same_file() { [ -f "$1" ] && [ -f "$2" ] && [ "$(tr -d '\r' < "$1" | cksum)" = "
 # is_ours <project dir> — true when harness/ there was installed by this harness.
 is_ours() { [ -f "$1/harness/VERSION" ] && [ -f "$1/harness/bin/lib.sh" ]; }
 
+# is_main <dir> — true when the folder is a Main Orchestrator (a main harness), not a project.
+is_main() { [ -f "$1/bin/install-all.sh" ] && [ -f "$1/package/harness/VERSION" ]; }
+
 # ---- project detection (read-only) ----
 detect_test_cmd() {
   local d="$1"

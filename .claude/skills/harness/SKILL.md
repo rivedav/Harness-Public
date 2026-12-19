@@ -1,6 +1,6 @@
 ---
 name: harness
-description: The harness main menu - a Windows-setup-style wizard where the user only picks choices. Use when the user types /harness, "menu", "install", "start", "help", "what can you do", or asks for any harness task without enough detail (install, upgrade, remove, add a helper agent, turn on team mode, check projects, share lessons, skills or requirements).
+description: The harness main menu - a Windows-setup-style wizard where the user only picks choices. Use when the user types /harness, "menu", "install", "start", "help", "what can you do", or asks for any harness task without enough detail (install, upgrade, remove, set up or upgrade a Main Orchestrator, add a helper agent, turn on team mode, check projects, share lessons, skills or requirements).
 ---
 
 # Harness main menu (a wizard: the user only picks)
@@ -37,7 +37,7 @@ other projects, then continue.
 
 | Choice | Goes to |
 |---|---|
-| Install or upgrade the harness (Recommended when a project has no harness yet) | Menu 1 |
+| Install or upgrade the harness, or set up a Main Orchestrator (Recommended when a project has no harness yet) | Menu 1 |
 | Helper agents (sub-agents) | Menu 2 |
 | My projects: status, reports, start work | Menu 3 |
 | Share between projects: lessons, rules, skills, helpers | Menu 4 |
@@ -48,10 +48,10 @@ other projects, then continue.
 
 | Choice | Then |
 |---|---|
-| A project that already has code | Pick the folder, then the install wizard in `AGENTS.md` (screens 1 to 6) |
-| A new project (empty folder) | Pick or create the folder, then the install wizard with `--git-init` |
+| One project, with code or new (Recommended) | Pick the folder, or create a new one, then the install wizard in `AGENTS.md` (screens 1 to 6). Look yourself whether it is empty: an empty folder gets `--git-init`. Never ask |
 | Every project in a folder | Pick the folder, then the install wizard with `scan` and `install-all` |
-| Upgrade or remove | Menu 1b |
+| Set up or upgrade a Main Orchestrator | Menu 1c |
+| Upgrade or remove the harness in a project | Menu 1b |
 
 Menu 1b, "Upgrade or remove?": Upgrade a project (Recommended) / Upgrade every project /
 Remove the harness from a project. Then pick the project(s), show the dry-run plan in plain
@@ -63,6 +63,23 @@ before the Save screen (`HX_NO_HEARTBEAT=1 bash <P>/harness/bin/role.sh subagent
 keeps the project's own number of features at once and its reviews per feature (the final check and the
 lighter reviews are screen T5b of team mode). A project on 1.5.0 shows the upgrade notice: run the
 upgrade before T5b. Removing says first that lessons are kept in `brain/archive/`.
+
+### Menu 1c · Set up or upgrade a Main Orchestrator
+
+A Main Orchestrator is a folder like this one: the menu, the scripts, the package to install and a
+memory of its own. Use it for another computer's shared folder, another team or a separate group of
+projects. One is enough for all the projects of one person, so say that when this one already serves
+the folder. Screens, one at a time; the work between them is `install-main`:
+
+| Screen | Ask | Choices (recommended first) | Then you run |
+|---|---|---|---|
+| O1 · Folder | "Where should the Main Orchestrator live? It needs a folder of its own, **next to** the projects and not around them. Example: `C:\Apps\Harness` beside `C:\Apps\ProjectA`." | Build the choices: a new folder `Harness` inside the folder that holds the projects (Recommended) / an existing Main Orchestrator to upgrade / Other: paste the folder path / Cancel | `install-main <T> --dry-run` |
+| O2 · Contains projects (only if the dry run says the folder directly contains projects) | "`<T>` holds projects (<names>). If the Main Orchestrator goes right there, Claude Code loads its instructions into every one of those projects." | Give it its own folder: `<T>\Harness` (Recommended) / Put it in `<T>` anyway: its instructions then load in every project below / Pick another folder / Cancel | `install-main <T>/Harness --dry-run`, or, only after the second choice, `install-main <T> --allow-projects --dry-run` |
+| O2b · Other refusal | Say why in plain words: it is a project, it has files with the same names, it already has a Main Orchestrator, or that one is newer | The folder the message recommends (Recommended; the existing one when there is one) / Pick another folder / Cancel | The dry run again |
+| O3 · Plan | The plan in 3 to 5 lines. New: what is copied, and that its memory starts empty (no projects, no lessons from here). Upgrade: old and new version, that its memory is not touched, that each replaced file is kept in `.upgrade-backup`, and the files listed under "Kept" | Set it up, or Upgrade it (Recommended) / Back / Cancel | `install-main <T> --yes` (with `--allow-projects` only if chosen on O2) |
+| O4 · Own changes (only after an upgrade that replaced files) | Compare the new `.upgrade-backup` folder with the new files. Only if you find changes that were the user's own, such as an added row in `package/harness/roles/index.md`: "You had changed these: <list>. Put your changes back?" | Put them back (Recommended) / Leave the new files as they are | Edit those files in `<T>` |
+| O5 · Save | "Save it in git?" | Save on this computer, nothing sent to GitHub (Recommended) / I'll do it myself / Not now | `git -C <T> init` when it is not a repository, then commit only the core files and `brain/` |
+| O6 · Finish | Show, word for word: open Terminal, `cd "<T as a Windows path>"`, `claude`, then type `/harness`. Projects installed from here stay with this one until they are installed from the new one | Back to the main menu (Recommended) / Done | Nothing |
 
 ## Menu 2 · Helper agents
 

@@ -15,6 +15,7 @@ VERSION="$(pkg_version)"
 scan_one() {
   local d="$1" top
   if [ "$d" = "$MAIN_DIR" ]; then echo "skip	this is the main harness"; return; fi
+  if is_main "$d"; then echo "skip	a Main Orchestrator, not a project (upgrade it with install-main)"; return; fi
   if [ -f "$d/harness/bin/install-all.sh" ]; then echo "skip	holds a main harness; it is a folder of projects, scan it instead"; return; fi
   if [ -e "$d/harness" ] && ! is_ours "$d"; then echo "skip	has a harness/ folder that is not ours"; return; fi
   if ! top="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" || [ "$(abs_dir "$top")" != "$d" ]; then
