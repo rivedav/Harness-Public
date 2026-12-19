@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:profile",
+  "title": "Project profile (.harness/profile.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "stacks",
+    "package_manager",
+    "shell",
+    "commands",
+    "paths",
+    "test_globs",
+    "protected_paths",
+    "policy"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Schema version of this file. Incremented only by a migration."
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "stacks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Detected or declared stacks, for example \"node\", \"python\". Empty means unknown."
+    },
+    "package_manager": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "shell": {
+      "enum": [
+        "any",
+        "powershell",
+        "bash"
+      ],
+      "description": "Shell the project commands expect."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "cmd",
+          "cmd_windows",
+          "cwd",
+          "tier",
+          "source",
+          "confirmed",
+          "timeout_sec",
+          "count_regex"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9:_-]*$",
+            "description": "For example \"build\", \"test\", \"lint\", \"typecheck\", \"e2e\", \"test:api\"."
+          },
+          "cmd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Command line; null means unknown."
+          },
+          "cmd_windows": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Windows override; null means use cmd."
+          },
+          "cwd": {
+            "$ref": "#/$defs/relpath"
+          },
+          "tier": {
+            "enum": [
+              "fast",
+              "full",
+              "off"
+            ]
+          },
+          "source": {
+            "enum": [
+              "user",
+              "ci",
+              "task-runner",
+              "default",
+              "unknown"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "True once a human has confirmed the command."
+          },
+          "timeout_sec": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7200
+          },
+          "count_regex": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional regular expression whose first capture group is the failure count in the command output."
+          }
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "docs",
+        "plans_active",
+        "plans_completed",
+        "decisions",
+        "conventions"
+      ],
+      "properties": {
+        "docs": {
+          "$ref": "#/$defs/relpath"
+        },
+        "plans_active": {
+          "$ref": "#/$defs/relpath"
+        },
+        "plans_completed": {
+          "$ref": "#/$defs/relpath"
+        },
+        "decisions": {
+          "$ref": "#/$defs/relpath"
+        },
+        "conventions": {
+          "$ref": "#/$defs/relpath"
+        }
+      }
+    },
+    "test_globs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Globs that match the project test files. Empty disables the test-weakening check."
+    },
+    "protected_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Extra project path globs agents must not edit without an accepted change."
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agents_md_target_lines",
+        "agents_md_max_lines",
+        "agents_md_warn_bytes",
+        "agents_md_max_bytes",
+        "current_max_lines",
+        "history_rotate_lines",
+        "docs_freshness_days",
+        "events_retain_days",
+        "stop_gate"
+      ],
+      "properties": {
+        "agents_md_target_lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "agents_md_max_lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "agents_md_warn_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "agents_md_max_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "current_max_lines": {
+          "type": "integer",
+          "minimum": 10
+        },
+        "history_rotate_lines": {
+          "type": "integer",
+          "minimum": 50
+        },
+        "docs_freshness_days": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "events_retain_days": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stop_gate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "max_consecutive_blocks"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "off",
+                "advisory",
+                "block"
+              ]
+            },
+            "max_consecutive_blocks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    }
+  }
+}

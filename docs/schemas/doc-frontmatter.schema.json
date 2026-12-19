@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:doc-frontmatter",
+  "title": "Front matter of a managed document or decision record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "type",
+    "status"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "enum": [
+        "architecture",
+        "conventions",
+        "decision",
+        "explanation",
+        "how-to",
+        "reference",
+        "spec",
+        "tutorial"
+      ]
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "current",
+        "superseded",
+        "proposed",
+        "accepted",
+        "rejected",
+        "deprecated"
+      ]
+    },
+    "owner": {
+      "type": "string"
+    },
+    "last_reviewed": {
+      "$ref": "#/$defs/date"
+    },
+    "applies_to": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "date": {
+      "$ref": "#/$defs/date"
+    },
+    "decision-makers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "superseded_by": {
+      "$ref": "#/$defs/relpath"
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "Calendar date, ISO 8601."
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    }
+  }
+}

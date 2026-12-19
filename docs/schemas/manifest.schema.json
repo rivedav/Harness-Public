@@ -1,0 +1,293 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:manifest",
+  "title": "Harness install manifest (.harness/manifest.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "harness_version",
+    "package",
+    "installed_at",
+    "updated_at",
+    "scenario",
+    "adapters",
+    "components",
+    "git",
+    "files",
+    "blocks",
+    "merged_keys",
+    "backups"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Schema version of this file. Incremented only by a migration."
+    },
+    "harness_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "ref",
+        "manifest_sha256"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Where the package came from: a repository URL or the literal \"local\"."
+        },
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "installed_at": {
+      "$ref": "#/$defs/ts"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/ts"
+    },
+    "scenario": {
+      "enum": [
+        "existing-project",
+        "empty-folder",
+        "multi-project-child"
+      ]
+    },
+    "adapters": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "codex",
+          "claude",
+          "antigravity",
+          "gemini-legacy"
+        ]
+      },
+      "minItems": 1
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/componentId"
+      },
+      "minItems": 1
+    },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "is_repo",
+        "head_before",
+        "install_commit"
+      ],
+      "properties": {
+        "is_repo": {
+          "type": "boolean"
+        },
+        "head_before": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/gitSha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "install_commit": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/gitSha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "class",
+          "sha256",
+          "component"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/relpath"
+          },
+          "class": {
+            "enum": [
+              "owned",
+              "seeded"
+            ]
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "component": {
+            "$ref": "#/$defs/componentId"
+          }
+        }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "id",
+          "marker_style",
+          "body_sha256",
+          "file_created",
+          "component"
+        ],
+        "properties": {
+          "file": {
+            "$ref": "#/$defs/relpath"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "marker_style": {
+            "enum": [
+              "html",
+              "hash"
+            ]
+          },
+          "body_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "file_created": {
+            "type": "boolean"
+          },
+          "component": {
+            "$ref": "#/$defs/componentId"
+          }
+        }
+      }
+    },
+    "merged_keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "pointer",
+          "value",
+          "value_sha256",
+          "file_created",
+          "component"
+        ],
+        "properties": {
+          "file": {
+            "$ref": "#/$defs/relpath"
+          },
+          "pointer": {
+            "type": "string",
+            "pattern": "^(/[^/]+)+$",
+            "description": "JSON Pointer of the array or key the value was added to."
+          },
+          "value": {
+            "description": "The exact JSON value the installer inserted."
+          },
+          "value_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "file_created": {
+            "type": "boolean"
+          },
+          "component": {
+            "$ref": "#/$defs/componentId"
+          }
+        }
+      }
+    },
+    "backups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "path",
+          "created_at",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9]{8}T[0-9]{6}Z$"
+          },
+          "path": {
+            "$ref": "#/$defs/relpath"
+          },
+          "created_at": {
+            "$ref": "#/$defs/ts"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC timestamp, ISO 8601, seconds precision, Z suffix."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lowercase hex."
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic Versioning 2.0.0 version."
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    },
+    "componentId": {
+      "enum": [
+        "core",
+        "adapter-claude",
+        "adapter-gemini-legacy",
+        "hooks-codex",
+        "hooks-claude"
+      ],
+      "description": "Harness component ID."
+    },
+    "gitSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$",
+      "description": "Git commit hash (abbreviated or full)."
+    }
+  }
+}

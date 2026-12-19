@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:docs-index",
+  "title": "Structured docs index (.harness/state/docs-index.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "documents"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Schema version of this file. Incremented only by a migration."
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "managed",
+          "title",
+          "type",
+          "status",
+          "owner",
+          "last_reviewed",
+          "applies_to"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/relpath"
+          },
+          "managed": {
+            "type": "boolean",
+            "description": "True when the document has harness front matter."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "enum": [
+              "architecture",
+              "conventions",
+              "decision",
+              "explanation",
+              "how-to",
+              "plan",
+              "reference",
+              "spec",
+              "tutorial",
+              "unknown"
+            ]
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "current",
+              "superseded",
+              "proposed",
+              "accepted",
+              "rejected",
+              "deprecated",
+              "active",
+              "completed",
+              "abandoned",
+              "unknown"
+            ]
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_reviewed": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applies_to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "Calendar date, ISO 8601."
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    }
+  }
+}

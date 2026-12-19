@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:workspace",
+  "title": "Parent-folder workspace registry (.harness-workspace.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "projects"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Schema version of this file. Incremented only by a migration."
+    },
+    "generated_at": {
+      "$ref": "#/$defs/ts"
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "harness_version",
+          "installed_at",
+          "adapters",
+          "manifest_sha256",
+          "last_doctor"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/relpath"
+          },
+          "harness_version": {
+            "$ref": "#/$defs/semver"
+          },
+          "installed_at": {
+            "$ref": "#/$defs/ts"
+          },
+          "adapters": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "codex",
+                "claude",
+                "antigravity",
+                "gemini-legacy"
+              ]
+            }
+          },
+          "manifest_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "last_doctor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "at"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "warn",
+                      "fail"
+                    ]
+                  },
+                  "at": {
+                    "$ref": "#/$defs/ts"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC timestamp, ISO 8601, seconds precision, Z suffix."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lowercase hex."
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic Versioning 2.0.0 version."
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    }
+  }
+}

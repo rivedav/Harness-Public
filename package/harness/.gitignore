@@ -1,0 +1,17 @@
+progress/events.log
+progress/.stop_blocks_*
+progress/.last_green
+progress/.active
+progress/.feature_start
+progress/.doctor.tmp
+features.json.tmp
+.main
+progress/.lock/
+progress/start_*
+progress/docbase_*.tsv
+progress/.testslot.*
+progress/.serial.*
+progress/.batch_done
+progress/.changed_*
+progress/.ready_index.*
+progress/.wsl_ok

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:plan-frontmatter",
+  "title": "Front matter of an execution plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "type",
+    "lane",
+    "status",
+    "features",
+    "created",
+    "updated"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/planId"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "const": "plan"
+    },
+    "lane": {
+      "enum": [
+        "quick",
+        "full"
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "completed",
+        "abandoned"
+      ]
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/featureId"
+      }
+    },
+    "created": {
+      "$ref": "#/$defs/date"
+    },
+    "updated": {
+      "$ref": "#/$defs/date"
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "Calendar date, ISO 8601."
+    },
+    "featureId": {
+      "type": "string",
+      "pattern": "^F-[0-9a-z]{4,8}$",
+      "description": "Stable feature ID allocated by the CLI."
+    },
+    "planId": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Plan ID; equals the plan file name without \".md\"."
+    }
+  }
+}

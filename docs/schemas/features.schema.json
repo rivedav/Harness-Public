@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:features",
+  "title": "Feature registry (.harness/state/features.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "features"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Schema version of this file. Incremented only by a migration."
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "status",
+          "priority",
+          "acceptance",
+          "spec",
+          "plan",
+          "tests",
+          "depends_on",
+          "verified",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/featureId"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "planned",
+              "in_progress",
+              "implemented",
+              "verified",
+              "deferred",
+              "dropped"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "1 is highest."
+          },
+          "acceptance": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "description": "Observable acceptance statements a human can check."
+          },
+          "spec": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "requirements"
+            ],
+            "properties": {
+              "path": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/relpath"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requirements": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/planId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Test file paths or test IDs."
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/featureId"
+            }
+          },
+          "verified": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "run_id",
+                  "at",
+                  "head",
+                  "tree_dirty"
+                ],
+                "properties": {
+                  "run_id": {
+                    "$ref": "#/$defs/runId"
+                  },
+                  "at": {
+                    "$ref": "#/$defs/ts"
+                  },
+                  "head": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/gitSha"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tree_dirty": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            ],
+            "description": "Evidence stamp written only by the CLI after a passing full verify run."
+          },
+          "created_at": {
+            "$ref": "#/$defs/ts"
+          },
+          "updated_at": {
+            "$ref": "#/$defs/ts"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC timestamp, ISO 8601, seconds precision, Z suffix."
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    },
+    "featureId": {
+      "type": "string",
+      "pattern": "^F-[0-9a-z]{4,8}$",
+      "description": "Stable feature ID allocated by the CLI."
+    },
+    "planId": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Plan ID; equals the plan file name without \".md\"."
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^V-[0-9]{8}T[0-9]{6}Z-[0-9a-z]{4}$",
+      "description": "Verify run ID allocated by the CLI."
+    },
+    "gitSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$",
+      "description": "Git commit hash (abbreviated or full)."
+    }
+  }
+}

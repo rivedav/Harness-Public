@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:verify-summary",
+  "title": "Verify run summary (.harness/local/verify/<run_id>/summary.json and verify --json output)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "tier",
+    "started_at",
+    "duration_ms",
+    "head",
+    "tree_dirty",
+    "result",
+    "exit_code",
+    "checks"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Schema version of this file. Incremented only by a migration."
+    },
+    "run_id": {
+      "$ref": "#/$defs/runId"
+    },
+    "tier": {
+      "enum": [
+        "fast",
+        "full"
+      ]
+    },
+    "started_at": {
+      "$ref": "#/$defs/ts"
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "head": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/gitSha"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tree_dirty": {
+      "type": "boolean"
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "fail",
+        "error"
+      ]
+    },
+    "exit_code": {
+      "enum": [
+        0,
+        1,
+        3
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "result",
+          "exit_code",
+          "duration_ms",
+          "message",
+          "remediation",
+          "log"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9:_.-]*$"
+          },
+          "kind": {
+            "enum": [
+              "builtin",
+              "command"
+            ]
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "fail",
+              "warn",
+              "skip",
+              "baseline-red",
+              "error"
+            ]
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remediation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "log": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/relpath"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC timestamp, ISO 8601, seconds precision, Z suffix."
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^V-[0-9]{8}T[0-9]{6}Z-[0-9a-z]{4}$",
+      "description": "Verify run ID allocated by the CLI."
+    },
+    "gitSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$",
+      "description": "Git commit hash (abbreviated or full)."
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/harness/hooks/secrets_guardian.sh\"",
+            "commandWindows": "harness\\hx.cmd hook-secrets",
+            "timeout": 30,
+            "statusMessage": "Harness: checking for secrets and deletions"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/harness/hooks/stop_until_green.sh\"",
+            "commandWindows": "harness\\hx.cmd hook-stop",
+            "timeout": 600,
+            "statusMessage": "Harness: running tests"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:schema:event",
+  "title": "One record of the events log (.harness/local/events/YYYY-MM-DD.jsonl)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "ts",
+    "seq",
+    "event",
+    "session_id",
+    "tool",
+    "actor",
+    "data"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Schema version of this file. Incremented only by a migration."
+    },
+    "ts": {
+      "$ref": "#/$defs/ts"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Position of the record within its file, starting at 1."
+    },
+    "event": {
+      "enum": [
+        "session.start",
+        "session.end",
+        "compaction",
+        "verify.run",
+        "gate.blocked",
+        "gate.released",
+        "feature.added",
+        "feature.status",
+        "plan.state",
+        "decision.recorded",
+        "change.accepted",
+        "baseline.captured",
+        "install.applied",
+        "hook.error"
+      ]
+    },
+    "session_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tool": {
+      "enum": [
+        "codex",
+        "claude",
+        "antigravity",
+        "gemini-legacy",
+        "human",
+        "ci",
+        "unknown"
+      ]
+    },
+    "actor": {
+      "enum": [
+        "cli",
+        "hook",
+        "installer"
+      ]
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "tier": {
+          "enum": [
+            "fast",
+            "full"
+          ]
+        },
+        "run_id": {
+          "$ref": "#/$defs/runId"
+        },
+        "result": {
+          "enum": [
+            "pass",
+            "fail",
+            "error"
+          ]
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "head": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/gitSha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tree_dirty": {
+          "type": "boolean"
+        },
+        "feature_id": {
+          "$ref": "#/$defs/featureId"
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        },
+        "plan_id": {
+          "$ref": "#/$defs/planId"
+        },
+        "path": {
+          "$ref": "#/$defs/relpath"
+        },
+        "finding_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "consecutive_blocks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hook": {
+          "enum": [
+            "session-start",
+            "pre-tool-use",
+            "stop"
+          ]
+        },
+        "harness_version": {
+          "$ref": "#/$defs/semver"
+        },
+        "action": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC timestamp, ISO 8601, seconds precision, Z suffix."
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic Versioning 2.0.0 version."
+    },
+    "relpath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+      "description": "Path relative to the project root (or, in the workspace registry, the parent folder). Forward slashes only; no leading slash, drive letter, backslash or \"..\" segment."
+    },
+    "featureId": {
+      "type": "string",
+      "pattern": "^F-[0-9a-z]{4,8}$",
+      "description": "Stable feature ID allocated by the CLI."
+    },
+    "planId": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Plan ID; equals the plan file name without \".md\"."
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^V-[0-9]{8}T[0-9]{6}Z-[0-9a-z]{4}$",
+      "description": "Verify run ID allocated by the CLI."
+    },
+    "gitSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$",
+      "description": "Git commit hash (abbreviated or full)."
+    }
+  }
+}
