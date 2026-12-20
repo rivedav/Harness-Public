@@ -29,6 +29,7 @@ From Git Bash, macOS or Linux:
     bash bin/scorecard.sh                          # is each project getting better?
     bash bin/curate.sh [plan | apply --yes]        # tidy the global lessons (you approve)
     bash bin/sync.sh                               # share lessons between projects
+    bash bin/sync-all.sh                           # sync, and upgrade every idle project: the plan; --yes applies
     bash bin/report.sh --yesterday                 # what was done
 
 From Windows PowerShell or cmd:
@@ -104,6 +105,7 @@ combined report for the other tasks of a batch), a checklist document and a list
 | Global lessons (the brain) | `brain/lessons.md` | `sync.sh`, `bin/learn.sh` |
 | Copy of the brain in each project | `harness/memory/global.md` | `sync.sh` |
 | Questions to the user and answers | `harness/progress/question_<id>.md`, `memory/decisions.md` | `feature.sh ask / answer` |
+| Global checks | `package/harness/global-checks.tsv`, copied to `harness/global-checks.tsv` | `sync.sh` (after `learn.sh check approve --global`), an upgrade |
 | Requirement catalog | `brain/catalog.md`, copied to `harness/memory/catalog-global.md` | `catalog.sh`, `sync.sh` |
 | Living documentation | `harness/docs/` (architecture, infrastructure, design, domain, specs, requirements) | the AI, checked by `feature.sh docs` and `doctor.sh` |
 
@@ -121,7 +123,7 @@ in two or more projects. `init.sh` prints the same briefing in the same order ev
 | A change to files a specialist covers (database, tests) is not done until that role passed or was waived with a reason | yes (`feature.sh`) | yes |
 | Team mode: no two tasks of a batch with overlapping files, risky work only beside low-risk work, one command at a time on a serial resource, no change outside a task's fence, no task merged without an APPROVE and the required PASS reports, a documentation pass before the final close (`close --pr`, or each batch) | yes (`batch.sh`, `feature.sh`) | yes |
 | Final check (new projects): your branch moves only at `batch.sh close --pr`, when every criterion is SHIPPED with evidence or accepted by you, no finding is open, and the tests and approved checks pass once on the integration branch | yes (`batch.sh`) | yes |
-| A check you approved runs at `done` and `close --pr` | yes (`feature.sh`, `batch.sh`) | yes |
+| A check you approved, for one project or for all (`global-checks.tsv`), runs at `done` and `close --pr`; no feature can change the list | yes (`feature.sh`, `batch.sh`) | yes |
 | No install or uninstall while a session is active (1.2.0 projects) | yes (`install.sh`) | yes |
 | No work on a broken project | reported by `init.sh` | reported by `init.sh` |
 | Cannot end a turn while a feature is in progress and tests fail | asked | blocked |

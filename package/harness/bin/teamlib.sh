@@ -591,13 +591,35 @@ int_create() {
   log_event int_create "$b $sha $ub"
   echo "Integration branch $b made from $ub at $(printf '%s' "$sha" | cut -c1-8), in $d. Finished tasks merge there until the final check passes."
 }
+# _int_users -> REPLY: the features whose work must still merge into the open integration branch: started from it
+# and neither done nor rolled back (parked ones too, in a batch or not), or in progress in a worktree without a
+# start record, so nobody can tell. Deleting the branch under them leaves work that can never be finished.
+_int_users() {
+  local f id x sb out="" have=" "
+  _int_rec; REPLY=""; [ -n "$INT_BRANCH" ] || return 0
+  for f in "$HARNESS_DIR"/progress/start_*; do
+    [ -f "$f" ] || continue
+    id="${f##*/start_}"; have="$have$id "; sb=""
+    IFS=' ' read -r x x x sb x < "$f"; sb="${sb%"$CR"}"
+    [ "$sb" != "$INT_BRANCH" ] || out="$out $id"
+  done
+  for f in "$PROJECT_DIR"/.worktrees/*/; do
+    f="${f%/}"; id="${f##*/}"; [ -e "$f/.git" ] && [ "$id" != _pr ] || continue
+    case "$have" in *" $id "*) continue;; esac
+    x="$(feature_by_id "$id")"; [ -n "$x" ] && [ "$(feature_state "$x")" = in_progress ] && out="$out $id"
+  done
+  REPLY="${out# }"; return 0
+}
+INT_USERS_HOW="finish each one (bash harness/bin/feature.sh start <id> resumes a parked one), or set its work aside on a branch of its own:"
 # int_remove — remove the integration worktree, delete its branch (git branch -d: only when merged) and the record.
-# 1 when the worktree cannot be removed (untracked or changed files): nothing else is changed then.
+# 1 when a feature still needs the branch, or the worktree cannot be removed (untracked or changed files): nothing
+# else is changed then.
 int_remove() {
   local d="$PROJECT_DIR/.worktrees/_pr" b
+  _int_users; [ -z "$REPLY" ] || { echo "$INT_BRANCH is kept: $REPLY started from it and must still merge there" >&2; return 1; }
   _int_rec; b="$INT_BRANCH"
   if [ -e "$d/.git" ]; then
-    git -C "$PROJECT_DIR" worktree remove "$d" 2>/dev/null || { echo "could not remove $d (changed or untracked files there). The user looks, then: git worktree remove \"$d\"" >&2; return 1; }
+    git -C "$PROJECT_DIR" worktree remove "$d" 2>/dev/null || { echo "could not remove $d (changed, untracked or open files there)" >&2; return 1; }
   fi
   git -C "$PROJECT_DIR" worktree prune 2>/dev/null
   if [ -n "$b" ] && git -C "$PROJECT_DIR" show-ref --verify -q "refs/heads/$b"; then

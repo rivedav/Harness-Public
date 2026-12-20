@@ -91,7 +91,7 @@ DOC_PASS_MODE="per_pr"   # the documentation pass runs once, before the pull req
 
 # Added in 1.7.0. An older config.sh without these lines keeps the old behaviour (PRE_REVIEW="no").
 PRE_REVIEW="yes"         # a reviewer is woken only after the harness ran the mechanical checks itself (0 AI tokens):
-                         # bash harness/bin/feature.sh ready <id> runs PRE_REVIEW_COMMAND and harness/checks.tsv
+                         # bash harness/bin/feature.sh ready <id> runs PRE_REVIEW_COMMAND and the approved checks
                          # and writes harness/progress/diffsum_<id>.md; feature.sh review refuses without it.
 PRE_REVIEW_COMMAND=""    # lint, typecheck and other static checks, e.g. "pnpm lint && pnpm typecheck"
 QUICK_TEST_COMMAND=""    # optional fast tests for feature.sh check while building, e.g. "pnpm vitest related $HX_CHANGED"

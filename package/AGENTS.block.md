@@ -38,7 +38,7 @@ This project uses the harness in `harness/`. Follow this loop in order, every se
    `harness/pr-<batch>` (folder `.worktrees/_pr`), and your branch moves only at
    `batch.sh close --pr`, after one final check of every criterion (`batch.sh final`; fixes through
    `batch.sh fix`, `fixed`, `refix`; leader.md, "Final check"). `batch.sh accept` and
-   `learn.sh check approve` record the user's own decision: only the user runs them, or tells you to. Before it starts any
+   `learn.sh check approve` / `dismiss` record the user's own decision: only the user runs them, or tells you to. Before it starts any
    helper the leader runs `feature.sh model <id> <role>` and passes that model and effort;
    checkers run the tests with `feature.sh test <id>`. A command that uses something only one run
    at a time can use (a test database, a port; listed in `SERIAL_RESOURCES`) goes through
@@ -54,8 +54,10 @@ This project uses the harness in `harness/`. Follow this loop in order, every se
    role's latest report says `Verdict: PASS`, no lesson is due and no question is open; it adds the feature to `harness/docs/requirements.md`. Then record anything
    new: `bash harness/bin/learn.sh --cause <cause> "lesson"`, with the root cause as a short
    kebab-case name (required after a REJECT or a finding; `--global` if it applies to every
-   project). When the same cause comes twice, propose an automatic check to the user
-   (`learn.sh check propose`). When your tool shows the tokens a helper used, record them:
+   project). When the same cause comes twice, or you see a mistake a fast one-line command would
+   catch, propose an automatic check (`learn.sh check propose --scope global|project|workflow`).
+   `batch.sh close` prints the pending ones: show the user each, with its command and reason, and ask
+   **Global** (every project), **Project** or **Dismiss**; never turn one on without that answer. When your tool shows the tokens a helper used, record them:
    `feature.sh usage <id> --tokens N`. And a
    requirement every new app should consider: `bash harness/bin/catalog.sh add "..."`.
 

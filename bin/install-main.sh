@@ -10,7 +10,7 @@
 # CLAUDE.md, INSTALL.md, .gitignore and .gitattributes (keeps the scripts runnable in a Windows clone).
 # brain/ is created empty. This one's brain is never copied, and an existing brain/ in the folder is
 # never touched. On an upgrade every replaced file is first saved in .upgrade-backup/, and files you
-# added stay. It never commits, and never installs on top of files it did not write.
+# added stay; its own global checks stay too, and only new ones are added. It never commits, and never installs on top of files it did not write.
 set -u
 set -o pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -98,6 +98,15 @@ if [ -s "$W/both" ]; then
   LC_ALL=C comm -23 <(LC_ALL=C sort "$W/a") <(LC_ALL=C sort "$W/b") | sed -E 's/^[0-9]+ [0-9]+ //' | LC_ALL=C sort > "$W/diff"
   while IFS= read -r f; do same_file "$MAIN_DIR/$f" "$T/$f" || printf '%s\n' "$f" >> "$W/update"; done < "$W/diff"
 fi
+# Its global checks are its own (its sync promoted them): an upgrade only adds the causes it never had.
+GC="package/harness/global-checks.tsv"
+if [ "$MODE" = "upgrade" ] && grep -Fxq "$GC" "$W/update"; then
+  { check_lines "$T/$GC"; check_lines "$T/brain/promoted-checks.tsv"; } | cut -f 1 > "$W/causes"
+  check_lines "$MAIN_DIR/$GC" | awk -F '\t' -v kf="$W/causes" 'BEGIN { while ((getline l < kf) > 0) have[l] = 1 } !($1 in have)' > "$W/gcnew"
+  if [ -s "$W/gcnew" ]; then
+    { cat "$T/$GC"; [ -z "$(tail -c 1 "$T/$GC")" ] || echo; cat "$W/gcnew"; } > "$W/gc"
+  else grep -Fxv "$GC" "$W/update" > "$W/u"; mv "$W/u" "$W/update"; fi
+fi
 if [ "$MODE" = "install" ] && [ -s "$W/update" ]; then
   die "$T already has files with these names that are not from a Main Orchestrator: $(tr '\n' ' ' < "$W/update")- they would be overwritten. Choose an empty folder. Nothing changed."
 fi
@@ -146,6 +155,7 @@ cat "$W/create" "$W/update" > "$W/all"
 if [ -s "$W/all" ]; then
   copy_list "$MAIN_DIR" "$T" "$W/all" || die "copying failed part way. Run the same command again to finish.${BACKUP:+ The old files are in $T/$BACKUP.}"
 fi
+[ ! -f "$W/gc" ] || cp "$W/gc" "$T/$GC" || die "could not write $T/$GC. The old one is in $T/$BACKUP."
 [ "$NEWBRAIN" = "no" ] || mkdir "$T/brain" || die "cannot create $T/brain"
 
 WT="$T"; command -v cygpath >/dev/null 2>&1 && WT="$(cygpath -w "$T" 2>/dev/null || echo "$T")"

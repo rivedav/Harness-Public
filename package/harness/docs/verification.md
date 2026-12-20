@@ -18,7 +18,7 @@ A feature is done only when all of these are true:
    named, those marked `required: always`, and those whose `paths:` match a changed file
    (`bash harness/bin/feature.sh roles <id>` lists them, and any role this change does not need). In a batch a
    combined report `<role>_<batch>.md` counts for the tasks in its `Covers:` line; a high-risk feature needs its own.
-6. Every automatic check the user approved (`harness/checks.tsv`, from `learn.sh check approve`)
+6. Every automatic check the user approved (`harness/checks.tsv`, from `learn.sh check approve`, and the global ones in `harness/global-checks.tsv`)
    passes in the feature's folder after the tests.
 7. `bash harness/bin/feature.sh done <id> "summary"` succeeded. That script checks 2 to 6 itself
    and refuses if any fails; do not change `features.json` by hand to get around it. It also adds

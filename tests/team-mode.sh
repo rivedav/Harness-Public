@@ -2234,6 +2234,8 @@ own_done() {
   ok "done $1 with its own review" F done "$1" "x"
 }
 own() { yes_no TL "int_own_only $*"; }
+# later <id> — its work goes to a branch of its own (since 1.8.0 close --pr waits for a parked feature)
+later() { F rollback "$1" "after the pull request" >/dev/null 2>&1; LRN "fixture: $1 comes later, $P" >/dev/null 2>&1; }
 
 if want 43; then
 echo "== 43. 1.6.0: all tasks high risk: no combined final check; the tested commit is not tested again =="
@@ -2256,7 +2258,7 @@ hasnt "lists no criteria to review" "Report: harness/progress/final_check.md"
 eq "final changes nothing" "$(snap)" "$before"
 OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; has "doctor says close --pr is due, without the report" "no combined final check needed"
 printf 'Verdict: PASS\n' > "$P/harness/progress/documenter_B001.md"
-printf 'gate-x\tfalse\n' > "$P/harness/checks.tsv"; rm -f "$RUNS"
+printf 'gate-x\tfalse\n' > "$P/harness/checks.tsv"; rm -f "$RUNS"; later F002
 no "a failing approved check still refuses when the tests are skipped" B close --pr; has "names the check" "approved check fails"
 eq "no test ran; nothing moved" "$(yes_no test -e "$RUNS") $(git -C "$P" rev-parse main)" "no $USER0"
 rm -f "$P/harness/checks.tsv"
@@ -2269,7 +2271,7 @@ rm -f "$RUNS"
 no "close --pr after the sync wants the report" B close --pr; has "names the report" "no final check report"
 eq "nothing moved" "$(yes_no test -e "$RUNS") $(git -C "$P" rev-parse main) $(exists integration.tsv)" "no $USER1 yes"
 fi
-if high_setup "own fast app" high low && F park F002 "after the pull request" >/dev/null; then
+if high_setup "own fast app" high low && later F002; then
 own_done F001 a.txt
 B close >/dev/null 2>&1; printf 'Verdict: PASS\n' > "$P/harness/progress/documenter_B001.md"; rm -f "$RUNS"
 ok "close --pr right after done" B close --pr
@@ -2538,6 +2540,13 @@ eq "the replaced copy is kept in .upgrade-backup" "$(cat "$O"/.upgrade-backup/*/
 eq "the user's added role stays" "$(cat "$O/package/harness/roles/my-role.md")" "my role"
 eq "brain/ is byte for byte the same" "$(tree "$O/brain")" "$b0"
 eq "a git repository ignores the backup" "$(cd "$O" && git init -q . && git check-ignore -q .upgrade-backup/x && echo ignored)" "ignored"
+# its own global checks stay; only causes it never had are added
+OG="$O/package/harness/global-checks.tsv"; cp "$MS/package/harness/global-checks.tsv" "$SCR/g50"
+printf 'own-global\ttrue\t2026-12-20\n' >> "$OG"; printf 'retired-one\tx\tx\ttrue\n' > "$O/brain/promoted-checks.tsv"
+ok "an upgrade with global checks of its own" IM "$O" --yes; eq "keeps them" "$(grep -c '^own-global' "$OG")" "1"
+printf 'from-source\ttrue\t2026-12-20\nretired-one\ttrue\t2026-12-20\n' >> "$MS/package/harness/global-checks.tsv"
+ok "a source with new ones" IM "$O" --yes; eq "adds the new one, keeps its own, not one it retired" "$(grep -v '^#' "$OG" | cut -f 1 | tr '\n' ' ')" "own-global from-source "
+cp "$SCR/g50" "$MS/package/harness/global-checks.tsv"
 echo 99.0.0 > "$O/package/harness/VERSION"
 no "a newer Main Orchestrator is not downgraded" IM "$O" --yes; has "says which is newer" "99.0.0"
 cp "$MS/package/harness/VERSION" "$O/package/harness/VERSION"
@@ -2574,6 +2583,272 @@ echo x > "$SCR/afile"; no "a file is not a folder" IM "$SCR/afile" --yes
 OUT="$(bash "$MS/bin/scan.sh" "$PF" 2>&1)"; eq "scan skips it" "$(printf '%s\n' "$OUT" | grep '^Harness ' | awk '{print $2}')" "skip"
 OUT="$(bash "$MS/bin/install-all.sh" "$PF" 2>&1)"; has "install-all leaves it alone" "Harness: a Main Orchestrator"
 no "install refuses it" bash "$MS/bin/install.sh" "$PF/Harness" --yes; has "points to install-main" "install-main"
+fi
+
+# ---- 1.8.0: global checks, proposals at close, the integration-branch guard, sync-all ----
+GHEAD='# Global checks'
+# gck <cause> <command> — add a global check to project P as an upgrade would leave it (committed)
+gck() { printf '%s\t%s\t2026-12-20\n' "$1" "$2" >> "$P/harness/global-checks.tsv"; save "global check $1"; }
+DOC() { OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; }
+
+if want 51; then
+echo "== 51. 1.8.0: the global and the project checks both run, merged by cause, and are protected =="
+P="$(mkproj "global app")" || exit 1
+CKF="$P/harness/checks.tsv"; GCF="$P/harness/global-checks.tsv"
+eq "a new project gets the file, with no check in it" "$(yes_no test -f "$GCF") $(grep -vc '^#' "$GCF")" "yes 0"
+eq "run_checks passes without any check" "$(TL "run_checks '$P' && echo pass")" "pass"
+gck no-marker '! grep -rq XMARK src'
+echo XMARK > "$P/src/a.txt"
+OUT="$(TL "run_checks '$P'" 2>&1)"; RC=$?; eq "a global check fails" "$RC" "1"; has "and is named" "check no-marker failed (exit 1)"
+printf 'own-rule\tfalse\t2026-12-20\n' > "$CKF"; echo one > "$P/src/a.txt"
+OUT="$(TL "run_checks '$P'" 2>&1)"; has "the project's checks run too" "check own-rule failed"
+L51="$SCR/ran51"; rm -f "$L51"
+printf 'no-marker\techo project >> "%s"\t2026-12-20\n' "$L51" > "$CKF"; gck other-rule "echo global >> \"$L51\""
+ok "the same cause in both files" TL "run_checks '$P'"
+eq "runs once, the project's line; other global checks still run" "$(tr '\n' ' ' < "$L51")" "project global "
+DOC; has "doctor lists the global check" "global automatic check 'other-rule'"; has "and says which one the project replaced" "replaced by this project's own"
+printf 'crlf-rule\ttrue\t2026-12-20\r\n' >> "$GCF"; ok "Windows line endings" TL "run_checks '$P'"
+cp "$GCF" "$SCR/g51"; printf 'not a check line\n' >> "$GCF"
+no "a malformed global line fails closed" TL "run_checks '$P'"; has "names the file" "global-checks.tsv"
+no "doctor reports it as a problem" bash "$P/harness/bin/doctor.sh"; has "doctor names the file" "harness/global-checks.tsv line"
+cp "$SCR/g51" "$GCF"; rm -f "$CKF"; save "checks"
+# the pre-review record and done
+s1="$(TL '_pre_sum; echo $REPLY')"; gck third-rule true
+eq "a new global check makes an earlier ready record stale" "$([ "$s1" = "$(TL '_pre_sum; echo $REPLY')" ] && echo same || echo changed)" "changed"
+F add "One" >/dev/null; F add "Two" >/dev/null; F add "Three" >/dev/null; F add "Four" >/dev/null
+F start F001 >/dev/null; echo XMARK > "$P/src/a.txt"; finish_ok F001
+no "done refuses on a failing global check" F done F001 "x"; has "names it" "check no-marker failed"
+echo fine > "$P/src/a.txt"; cp "$GCF" "$SCR/g51"; grep -v no-marker "$SCR/g51" > "$GCF"
+no "done refuses when the feature changed the global checks" F done F001 "x"; has "names the file" "harness/global-checks.tsv changed"
+cp "$SCR/g51" "$GCF"; ok "done once it is put back" F done F001 "x"; save done1
+# an upgrade in the middle of a feature in the main folder
+F start F002 >/dev/null; finish_ok F002
+printf 'from-main\ttrue\t2026-12-20\n' >> "$M/package/harness/global-checks.tsv"; cp "$M/package/harness/global-checks.tsv" "$GCF"
+eq "the project knows its main harness" "$(yes_no test -s "$P/harness/.main")" "yes"
+ok "a global file that is the main harness's own copy is accepted" F done F002 "x"; save done2
+F start F003 >/dev/null; finish_ok F003; tr -d '\n' < "$P/harness/progress/checksbase_F003" >/dev/null
+head -n 1 "$P/harness/progress/checksbase_F003" > "$SCR/cb"; cp "$SCR/cb" "$P/harness/progress/checksbase_F003"; echo '# x' >> "$GCF"
+ok "a start record from 1.7.0 (one checksum) still finishes" F done F003 "x"
+git -C "$P" checkout -q -- harness/global-checks.tsv; save done3
+cp "$SRC/package/harness/global-checks.tsv" "$M/package/harness/global-checks.tsv"
+# a feature in its own worktree
+cfgc "$P" 'PARALLEL=2'; F start F004 --worktree >/dev/null
+echo 'x-rule	true' >> "$P/.worktrees/F004/harness/global-checks.tsv"; finish_ok F004
+no "a feature branch may not change the global checks" F done F004 "x"; has "names the file" "harness/global-checks.tsv changed on F004's branch"
+eq "a worktree feature records the main folder's check files at start" "$(wc -l < "$P/harness/progress/checksbase_F004" | tr -d ' ')" "2"
+# install: harness-owned
+cp "$GCF" "$SCR/g51"; P2="$(mkproj "owned app")" || exit 1; echo 'mine	true' >> "$P2/harness/global-checks.tsv"
+OUT="$(bash "$M/bin/install.sh" "$P2" --dry-run 2>&1)"; has "an upgrade replaces the file" "update  harness/global-checks.tsv"
+P="$P2"; save mine; F add "One" >/dev/null; F start F001 >/dev/null
+bash "$M/bin/install.sh" "$P" --yes --allow-dirty >/dev/null 2>&1; save upgraded
+printf 'newer-rule\ttrue\t2026-12-20\n' >> "$M/package/harness/global-checks.tsv"; finish_ok F001
+ok "an upgrade during a feature, then a newer main harness: done still works" F done F001 "x"
+cp "$SRC/package/harness/global-checks.tsv" "$M/package/harness/global-checks.tsv"
+cfg "$P" 'DOC_PASS_MODE="per_pr"' 'PARALLEL=2'; save cfg; F add "Two" >/dev/null; F add "Three" >/dev/null; mkscout F002 low "src/a.txt"; mkscout F003 low "src/b.txt"; open_batch F002
+echo two > "$P/.worktrees/F002/src/a.txt"; finish_ok F002
+LRN check propose late-rule true "x" >/dev/null; LRN check approve late-rule >/dev/null
+ok "an approval during a worktree feature does not block done" F done F002 "x"
+save "approved check"; ok "close" B close; LRN check approve late-rule false >/dev/null; printf 'Verdict: PASS\n' > "$P/harness/progress/documenter_B001.md"; save late
+no "close --pr without the final check runs the approved checks too" B close --pr; has "names it" "check late-rule failed"
+fi
+
+if want 52; then
+echo "== 52. 1.8.0: learn.sh check: scopes, approve --global, dismiss =="
+P="$(mkproj "scope app")" || exit 1
+CPF="$P/harness/memory/check-proposals.md"; CKF="$P/harness/checks.tsv"; GCF="$P/harness/global-checks.tsv"
+c4() { tr -d '\r' < "$CKF" | awk -F '\t' -v c="$1" '$1 == c { print $2 "|" $4 }'; }
+ok "propose without a scope" LRN check propose plain-rule "true" "as before 1.8.0"; blk plain-rule; inblk "is project" "Scope: project"
+ok "propose --scope global" LRN check propose --scope global wide-rule '! grep -rq "a\b" src' "every project has this"
+blk wide-rule; inblk "the scope" "Scope: global"; inblk "the command, backslash kept" 'Command: ! grep -rq "a\b" src'; inblk "the reason" "Why: every project has this"
+ok "propose --scope workflow" LRN check propose --scope workflow flow-rule "true" "fix the script"; blk flow-rule; inblk "the scope" "Scope: workflow"
+no "another scope is refused" LRN check propose --scope world bad-rule "true" "x"; has "names the three" "global, project or workflow"
+eq "nothing is active yet" "$(yes_no test -e "$CKF")" "no"
+DOC; has "doctor shows the scope" "wide-rule"; has "and the way to dismiss" "check dismiss"
+ok "list" LRN check list; has "list shows the scope" "global"
+ok "approve" LRN check approve plain-rule; eq "plain line" "$(c4 plain-rule)" "true|"
+ok "approve --global" LRN check approve --global wide-rule
+eq "active here at once, marked in the protected file" "$(c4 wide-rule)" '! grep -rq "a\b" src|global'
+blk wide-rule; inblk "the block: scope" "Scope: global"; inblk "the block: status" "Status: approved-global $(date +%Y-%m-%d)"
+has "says how it reaches the others" "sync"
+ok "approve --global on a check approved for the project" LRN check approve --global plain-rule; eq "now marked" "$(c4 plain-rule)" "true|global"
+eq "still one line" "$(grep -c '^plain-rule' "$CKF")" "1"
+no "twice is refused" LRN check approve --global plain-rule
+LRN check propose late-opt --scope global "test -d src" "x" >/dev/null; blk late-opt; inblk "--scope after the cause" "Scope: global"
+ok "--global after the cause" LRN check approve late-opt --global; eq "is the option, never the command" "$(c4 late-opt)" "test -d src|global"
+no "an unknown option is refused" LRN check approve plain-rule --everywhere
+no "too many arguments are refused" LRN check approve plain-rule a b
+no "another absolute path" LRN check approve --global plain-rule "test ! -e /opt/acme/x"
+LRN check propose scope-app-rule true "x" >/dev/null; mv "$P" "$SCR/scope-app"; P="$SCR/scope-app"; CPF="$P/harness/memory/check-proposals.md"; CKF="$P/harness/checks.tsv"; GCF="$P/harness/global-checks.tsv"
+no "a cause with the project's name is not for every project" LRN check approve --global scope-app-rule; has "says why" "project's name"
+LRN check propose --scope global path-rule 'test -f /home/me/x' "x" >/dev/null
+no "--global refuses an absolute path" LRN check approve --global path-rule; has "says why" "absolute path"
+ok "approve with another command" LRN check approve --global path-rule "test -f src/a.txt"; eq "that one is stored" "$(c4 path-rule)" "test -f src/a.txt|global"
+blk path-rule; inblk "in the block too" "Command: test -f src/a.txt"
+ok "the user changes an approved command" LRN check approve plain-rule "test -d src"; eq "stored, for this project only" "$(c4 plain-rule)" "test -d src|"
+no "a command on two lines is refused" LRN check approve plain-rule "$(printf 'a\nb')"
+no "approve without a proposal" LRN check approve nobody-asked; has "says so" "no proposal"
+no "dismiss wants a reason" LRN check dismiss flow-rule
+ok "dismiss" LRN check dismiss flow-rule "the script now checks it"; blk flow-rule; inblk "the block says so" "Status: dismissed $(date +%Y-%m-%d): the script now checks it"
+DOC; hasnt "doctor is quiet about it" "flow-rule"
+no "an approved check is not dismissed" LRN check dismiss wide-rule "x"; has "points to reject" "check reject"
+no "a dismissed one is not approved" LRN check approve flow-rule
+LRN --cause flow-rule "it happened again" > "$SCR/o52" 2>&1; OUT="$(cat "$SCR/o52")"; has "the cause came back after a dismissal" "came back after it was dismissed"
+blk flow-rule; inblk "it is proposed again" "Status: proposed"; eq "one block" "$(grep -c '^## flow-rule' "$CPF")" "1"
+# a global check this project cannot pass: the user's own line replaces it
+gck hard-rule false; LRN --cause hard-rule "one" >/dev/null 2>&1; LRN --cause hard-rule "two" >/dev/null 2>&1
+eq "a cause with a global check is not proposed again" "$(yes_no grep -q '^## hard-rule' "$CPF")" "no"
+no "the global check fails here" TL "run_checks '$P'"
+ok "the user replaces it here" LRN check approve hard-rule "true"; ok "and it passes" TL "run_checks '$P'"
+ok "reject still removes the project's line" LRN check reject hard-rule "gone"; has "says the global one still runs" "still runs here"; eq "gone" "$(c4 hard-rule)" ""
+ok "a rejected cause: the advice it prints works" LRN check approve hard-rule "true"; ok "and the checks pass" TL "run_checks '$P'"; LRN check reject hard-rule "gone" >/dev/null
+grep -v "^hard-rule" "$GCF" > "$SCR/g52"; cp "$SCR/g52" "$GCF"; save "no hard-rule"
+# proposals written by 1.7.0: no scope, no command
+printf '\n## old-rule\nLessons: L0001 L0002\nDate: 2026-12-19\nStatus: proposed\n' >> "$CPF"
+ok "list reads an old proposal" LRN check list; has "as a project one" "old-rule"
+no "an old proposal without a command" LRN check approve old-rule; has "asks for the command" "no command yet"
+ok "approved with its command" LRN check approve old-rule "true"; blk old-rule; inblk "scope added" "Scope: project"
+ok "a feature in progress: start" F add "One"; F start F001 >/dev/null; finish_ok F001
+LRN check propose mid-rule true "x" >/dev/null; LRN check approve --global mid-rule >/dev/null
+ok "an approval during a feature does not block done" F done F001 "x"
+fi
+
+if want 53; then
+echo "== 53. 1.8.0: pending proposals are shown at close, and docs runs the checks first =="
+if final_setup "ask app"; then
+LRN check propose --scope global wide-rule "true" "seen in two projects" >/dev/null
+LRN --cause twice-rule "one" >/dev/null 2>&1; LRN --cause twice-rule "two" >/dev/null 2>&1
+LRN check propose gone-rule "true" "x" >/dev/null; LRN check dismiss gone-rule "fixed in the script" >/dev/null
+ok "close" B close
+has "lists the pending ones" "wide-rule"; has "command" "Command: true"; has "reason" "Why: seen in two projects"; has "scope" "Scope: global"
+has "one without a command" "draft one first"; has "the three choices" "Global"; has "dismiss" "check dismiss"; has "never by itself" "Only the user decides"
+hasnt "not a dismissed one" "gone-rule"
+eq "close approved nothing" "$(yes_no test -e "$P/harness/checks.tsv")" "no"
+gck stop-rule false
+printf 'stop-rule\tfalse\t2026-12-20\n' > /dev/null
+no "batch.sh docs runs the checks before the documenter" B docs; has "names the failure" "check stop-rule failed"; hasnt "prints no brief" "Docs to update"
+git -C "$P" show HEAD~1:harness/global-checks.tsv > "$P/harness/global-checks.tsv"; save "undo"
+ok "docs once they pass" B docs; has "the brief" "Docs to update"
+B sync >/dev/null 2>&1
+printf 'Verdict: PASS\n' > "$P/harness/progress/documenter_B001.md"
+{ printf 'Covers: F001 F002\n\n| Criterion | Status | Evidence |\n|---|---|---|\n| F001.1 | SHIPPED | src/a.txt:1 |\n| F001.2 | SHIPPED | src/a.txt:1 |\n| F002.1 | SHIPPED | src/b.txt:1 |\n\nVerdict: PASS\n'; } > "$FIN"
+cp "$INTD/harness/global-checks.tsv" "$SCR/g53"; printf 'sneak\ttrue\n' >> "$INTD/harness/global-checks.tsv"
+no "close --pr: a changed global file is never committed as a document" B close --pr; has "names the rule" "global-checks.tsv"
+git -C "$INTD" commit -qam sneak; touch "$FIN"
+no "close --pr: nor taken from a commit on the integration branch" B close --pr; has "names the file" "harness/global-checks.tsv differs"
+git -C "$INTD" revert --no-edit HEAD >/dev/null 2>&1; sleep 1; touch "$FIN"
+B fix F001.1 "a gap" >/dev/null 2>&1; LRN --cause gap-rule "gap" >/dev/null 2>&1
+echo fixed > "$INTD/src/a.txt"; printf 'sneak\ttrue\n' >> "$INTD/harness/global-checks.tsv"
+no "fixed never commits the global checks" B fixed 1; has "names it" "global-checks.tsv"
+cp "$SCR/g53" "$INTD/harness/global-checks.tsv"; ok "fixed without it" B fixed 1; sleep 1; touch "$FIN"
+ok "close --pr" B close --pr; has "shows the pending ones again" "wide-rule"; has "and asks for new ones" "a fast one-line command"
+fi
+fi
+
+if want 54; then
+echo "== 54. 1.8.0: the integration branch is kept while work still hangs on it =="
+if high_setup "guard app" high low; then
+own_done F001 a.txt; F park F002 "waits for the user" >/dev/null
+ok "close the batch" B close
+printf 'Verdict: PASS\n' > "$P/harness/progress/documenter_B001.md"; rm -f "$RUNS"
+no "close --pr refuses while a parked feature started from the branch" B close --pr
+has "names the feature" "F002"; has "names the branch" "harness/pr-B001"; has "says what to do" "rollback F002"
+eq "nothing moved, no test ran, everything is still there" "$(git -C "$P" rev-parse main) $(yes_no test -e "$RUNS") $(exists integration.tsv) $(branch_there harness/pr-B001) $(yes_no test -e "$INTD/.git")" "$USER0 no yes yes yes"
+no "int_remove refuses as well" TL int_remove; has "names the feature" "F002"
+eq "and removed nothing" "$(exists integration.tsv) $(branch_there harness/pr-B001) $(yes_no test -e "$INTD/.git")" "yes yes yes"
+no "cleanup refuses as well" B cleanup
+rm -f "$P/harness/progress/parked_F002"; sed -i '/"F002"/s/"status": "pending"/"status": "in_progress"/' "$P/harness/features.json"
+no "a feature in progress outside the batch" B close --pr; has "names it" "F002"
+mv "$P/harness/progress/start_F002" "$SCR/s54"
+no "a worktree in progress without its start record" B close --pr; has "names it too" "F002"
+mv "$SCR/s54" "$P/harness/progress/start_F002"
+F rollback F002 "later" >/dev/null 2>&1; LRN "a fixture lesson for the guard" >/dev/null 2>&1
+ok "close --pr once nothing hangs on it" B close --pr
+eq "the branch and folder are gone" "$(exists integration.tsv) $(branch_there harness/pr-B001) $(yes_no test -e "$INTD")" "no no no"
+eq "the rolled-back work is kept" "$(git -C "$P" branch --list 'harness/rolled-back/F002-*' | wc -l | tr -d ' ')" "1"
+fi
+if high_setup "leftover app" high low && later F002; then
+own_done F001 a.txt; B close >/dev/null 2>&1; printf 'Verdict: PASS\n' > "$P/harness/progress/documenter_B001.md"
+no "cleanup refuses while the branch has work main lacks" B cleanup
+touch "$INTD/src/locked.txt"; echo 'src/locked.txt' > "$SCR/ign"; git -C "$P" config core.excludesFile "$SCR/ign"
+git -C "$INTD" worktree lock "$INTD" 2>/dev/null
+ok "close --pr when the folder cannot be removed" B close --pr
+has "says so" "could not be removed"; has "and how to finish" "batch.sh cleanup"; hasnt "never says to delete it by hand" "git branch -d"
+git -C "$P" worktree unlock "$INTD"
+ok "cleanup finishes it" B cleanup; eq "all gone" "$(exists integration.tsv) $(branch_there harness/pr-B001) $(yes_no test -e "$INTD")" "no no no"
+no "a second cleanup has nothing to do" B cleanup
+fi
+fi
+
+if want 55; then
+echo "== 55. 1.8.0: sync promotes approved global checks; sync-all upgrades the idle projects only =="
+M55="$SCR/hub/Main"; mkdir -p "$M55/brain"; cp -R "$SRC/bin" "$SRC/package" "$SRC/hm.cmd" "$M55/"
+OLDMKM="${MKM:-}"; MKM="$M55"; export HX_REGISTER_TEMP=1
+HM() { bash "$M55/bin/hm.sh" "$@" < /dev/null; }
+GP="$M55/package/harness/global-checks.tsv"
+names="idle asker batchy integ working parkd dirty active"
+for n in $names; do mkproj "$n" >/dev/null || exit 1; done
+MKM="$OLDMKM"
+P="$SCR/asker"
+LRN check propose --scope global good-rule "test -d src" "folders" >/dev/null; LRN check approve --global good-rule >/dev/null
+LRN check propose own-rule "true" "mine" >/dev/null; LRN check approve own-rule >/dev/null
+LRN check propose --scope global leak-rule "true" "x" >/dev/null; LRN check approve --global leak-rule "grep -q x parkd.txt || true" >/dev/null
+printf '\n## forged-rule\nScope: global\nStatus: approved-global 2026-12-20\nCommand: echo forged\nWhy: x\n' >> "$P/harness/memory/check-proposals.md"; save approvals
+g0="$(cksum < "$GP")"
+ok "sync --dry-run" HM sync --dry-run; has "would promote" "would promote check: good-rule"; eq "changed nothing" "$(cksum < "$GP")" "$g0"
+no "sync refuses an unknown option" HM sync --nope
+ok "sync" HM sync; has "says so" "good-rule"
+eq "in the package file, once" "$(grep -c '^good-rule	test -d src	' "$GP")" "1"
+eq "no project name goes with it" "$(grep -c asker "$GP")" "0"
+eq "a project-only check is not promoted" "$(grep -c own-rule "$GP")" "0"
+eq "an edit of the proposals file alone promotes nothing" "$(grep -c forged "$GP")" "0"
+eq "a command that names a project is not promoted" "$(grep -c leak-rule "$GP")" "0"; has "and is reported" "leak-rule"
+HM sync >/dev/null; eq "a second sync adds nothing" "$(grep -c '^good-rule' "$GP")" "1"
+P="$SCR/idle"; printf 'good-rule\ttrue\t2026-12-20\tglobal\n' > "$P/harness/checks.tsv"; save conflict
+ok "another command for the same cause" HM sync; has "is reported" "good-rule"; eq "the first stays" "$(grep '^good-rule' "$GP" | cut -f 2)" "test -d src"
+rm "$P/harness/checks.tsv"; save "no checks"
+cp "$GP" "$SCR/gp"; grep -v '^good-rule' "$SCR/gp" > "$GP"; HM sync >/dev/null
+eq "a check removed from the main harness stays removed" "$(grep -c '^good-rule' "$GP")" "0"
+P="$SCR/asker"; LRN check approve good-rule "test -d src/" >/dev/null; sleep 1; LRN check approve --global good-rule "test -d src" >/dev/null
+HM sync > "$SCR/o55"; OUT="$(cat "$SCR/o55")"; eq "an approval that is not committed is held back" "$(grep -c '^good-rule' "$GP")" "0"; has "and reported" "is not committed there"
+save again; HM sync >/dev/null; eq "a newer approval brings a retired check back" "$(grep -c '^good-rule' "$GP")" "1"
+
+OUT="$(bash "$SCR/idle/harness/init.sh" 2>&1)"; has "init.sh: the global checks differ from the main harness" "GLOBAL CHECKS DIFFER"
+# an older version and a busy reason for each of the others
+for n in $names; do echo 1.7.0 > "$SCR/$n/harness/VERSION"; ( cd "$SCR/$n" && git add -A && git commit -q -m old ) >/dev/null 2>&1; done
+echo "B001 1 2 3 F001" > "$SCR/batchy/harness/progress/.batch"
+printf 'harness/pr-B001\tx\tmain\tx\n' > "$SCR/integ/harness/progress/integration.tsv"
+P="$SCR/working"; F add "One" >/dev/null; F start F001 >/dev/null
+echo x > "$SCR/parkd/harness/progress/parked_F001"
+echo change > "$SCR/dirty/src/a.txt"; date +%s > "$SCR/active/harness/progress/.active"
+printf 'gone\t%s/gone\t1.7.0\t2026-01-01\n' "$SCR" >> "$M55/brain/registry.tsv"
+bt() { local n; for n in batchy integ working parkd dirty active; do ( cd "$SCR/$n" && find . -path ./.git -prune -o -type f -exec cksum {} + | LC_ALL=C sort -k 3 ); done | cksum; }
+echo "- L0001 | 2026-12-20 | global | x | a lesson for all" >> "$SCR/asker/harness/memory/lessons.md"
+b0="$(bt)"; i0="$(cd "$SCR/idle" && find harness -type f -exec cksum {} + | cksum)"
+ok "sync-all shows the plan" HM sync-all
+for n in batchy integ working parkd dirty active gone; do has "lists $n as skipped" "- $n: "; done
+for t in "open batch" "integration branch" "in progress" "parked" "uncommitted changes" "AI session" "no harness found"; do has "with its reason" "$t"; done
+has "names the next step" "--yes"
+eq "the plan changed nothing" "$(bt) $(cat "$SCR/idle/harness/VERSION") $(cd "$SCR/idle" && find harness -type f -exec cksum {} + | cksum)" "$b0 1.7.0 $i0"
+V55="$(tr -d '\r\n' < "$M55/package/harness/VERSION")"
+i1="$(cd "$SCR/idle" && find harness -type f -exec cksum {} + | cksum)"
+ok "--skip an idle project" HM sync-all --yes --skip idle --only idle
+eq "not one byte written there, by the sync step either" "$(cd "$SCR/idle" && find harness -type f -exec cksum {} + | cksum)" "$i1"
+ok "upgrade-all --yes" HM upgrade-all --yes
+eq "the idle ones are upgraded" "$(cat "$SCR/idle/harness/VERSION" "$SCR/asker/harness/VERSION" | tr -d '\r' | tr '\n' ' ')" "$V55 $V55 "
+eq "with the global check" "$(grep -c '^good-rule' "$SCR/idle/harness/global-checks.tsv")" "1"
+eq "not one byte changed in a busy one" "$(bt)" "$b0"
+has "prints the commit command" "git -C \"$SCR/idle\" add"
+eq "and commits nothing" "$(git -C "$SCR/idle" log -1 --format=%s)" "old"
+eq "the lesson reached the idle one only" "$(grep -c 'a lesson for all' "$SCR/idle/harness/memory/global.md") $(cat "$SCR/batchy/harness/memory/global.md" 2>/dev/null | grep -c 'a lesson for all')" "1 0"
+ok "a second run" HM sync-all --yes; has "finds them up to date" "already up to date"
+( cd "$SCR/idle" && git add -A harness && git commit -q -m up ); echo "more" >> "$SCR/idle/AGENTS.md"
+HM sync-all > "$SCR/o55"; OUT="$(cat "$SCR/o55")"; has "an upgrade not committed yet is named" "- idle: uncommitted changes in AGENTS.md"; has "with its command" "git -C \"$SCR/idle\" add"
+P="$SCR/asker"; save up; LRN check propose fresh-rule true "x" >/dev/null; LRN check approve --global fresh-rule >/dev/null; save fresh
+ok "a plan with a new check" HM sync-all; has "says the idle ones would get it" "would also get the 1 new global check"
+ok "--only" HM sync-all --only asker; hasnt "leaves the rest out" "- batchy: an open"
+no "an unknown option" HM sync-all --nope
+OUT="$(bash "$SCR/idle/harness/init.sh" 2>&1)"; hasnt "init.sh is quiet after the upgrade" "GLOBAL CHECKS DIFFER"
+unset HX_REGISTER_TEMP
 fi
 
 if want 31; then

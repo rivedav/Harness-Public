@@ -8,6 +8,7 @@ features.json.tmp
 .main
 progress/.lock/
 progress/start_*
+progress/checksbase_*
 progress/docbase_*.tsv
 progress/.testslot.*
 progress/.serial.*

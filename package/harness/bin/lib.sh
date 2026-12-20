@@ -288,32 +288,83 @@ timing() {
   mkdir -p "$HARNESS_DIR/progress" 2>/dev/null
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(today)" "$1" "${2:--}" "${3:-0}" "${4:-0}" "${5:-0}" >> "$TIMING" 2>/dev/null || true
 }
-# ---- approved automatic checks (harness/checks.tsv: cause TAB command TAB date; written by learn.sh check approve) ----
+# ---- approved automatic checks: cause TAB command TAB date ----
+# harness/checks.tsv: this project's own (written by learn.sh check approve; a 4th column "global" asks the main
+# harness to promote it). harness/global-checks.tsv (1.8.0): every project's, replaced by an upgrade, never edited
+# here. For the same cause the project's line runs, not the global one.
 CHECKS_TSV="$HARNESS_DIR/checks.tsv"
+GCHECKS_TSV="$HARNESS_DIR/global-checks.tsv"
 PROPOSALS="$HARNESS_DIR/memory/check-proposals.md"   # automatic checks proposed after a repeated root cause (learn.sh)
 # cause_ok <tag> — a root-cause tag: kebab-case, 3 to 40 characters.
 cause_ok() {
   case "$1" in ""|*[!a-z0-9-]*|-*|*-|*--*) return 1;; esac
   [ "${#1}" -ge 3 ] && [ "${#1}" -le 40 ]
 }
+# _checks_load — both files, without starting a process. CK_N checks in CK_CAUSE, CK_CMD, CK_FROM (project, global);
+# CK_OVER: global causes this project replaced. CK_BAD: one "harness/<file> line <n>" per line that is not a check.
+_checks_load() {
+  local f from cause cmd rest n own=" "
+  CK_N=0; CK_CAUSE=(); CK_CMD=(); CK_FROM=(); CK_OVER=" "; CK_BAD=""
+  for from in project global; do
+    f="$CHECKS_TSV"; [ "$from" = project ] || f="$GCHECKS_TSV"
+    [ -f "$f" ] || continue
+    n=0
+    while IFS=$'\t' read -r cause cmd rest || [ -n "$cause$cmd" ]; do
+      n=$(( n + 1 )); cause="${cause%$'\r'}"; cmd="${cmd%$'\r'}"
+      [ -n "$cause$cmd" ] || continue
+      case "$cause" in "#"*) continue;; esac
+      { cause_ok "$cause" && [ -n "$cmd" ]; } || { CK_BAD="${CK_BAD}harness/${f##*/} line $n"$'\n'; continue; }
+      if [ "$from" = project ]; then own="$own$cause "
+      else case "$own" in *" $cause "*) CK_OVER="$CK_OVER$cause "; continue;; esac; fi
+      CK_CAUSE[CK_N]="$cause"; CK_CMD[CK_N]="$cmd"; CK_FROM[CK_N]="$from"; CK_N=$(( CK_N + 1 ))
+    done < "$f"
+  done
+}
+# gcheck_has <cause> — the global checks have it (also when this project replaced it).
+gcheck_has() {
+  local c cmd
+  _checks_load
+  case "$CK_OVER" in *" $1 "*) return 0;; esac
+  for (( c = 0; c < CK_N; c++ )); do [ "${CK_FROM[c]}" = global ] && [ "${CK_CAUSE[c]}" = "$1" ] && return 0; done
+  return 1
+}
 # run_checks <folder> — run each approved check with bash -c in that folder (stdin closed). The first failure
 # prints "check <cause> failed (exit n)" and returns 1; 0 when all pass or there are none. A line that is not
-# "cause<TAB>command" fails too (fail closed): only commands the user approved into checks.tsv ever run.
+# "cause<TAB>command" fails too (fail closed): only commands the user approved ever run.
 run_checks() {
-  local dir="${1:-$PROJECT_DIR}" cause cmd rest rc n=0 t0=$SECONDS
-  [ -f "$CHECKS_TSV" ] || return 0
+  local dir="${1:-$PROJECT_DIR}" i rc t0=$SECONDS
+  _checks_load
+  [ "$CK_N" -gt 0 ] || [ -n "$CK_BAD" ] || return 0
   [ -d "$dir" ] || { echo "run_checks: no folder '$dir'"; return 1; }
-  while IFS=$'\t' read -r cause cmd rest || [ -n "$cause$cmd" ]; do
-    n=$(( n + 1 )); cause="${cause%$'\r'}"; cmd="${cmd%$'\r'}"
-    [ -n "$cause$cmd" ] || continue
-    case "$cause" in "#"*) continue;; esac
-    { cause_ok "$cause" && [ -n "$cmd" ]; } || { echo "check line $n of harness/checks.tsv is not \"cause<TAB>command\": fix it with the user (bash harness/bin/doctor.sh)"; return 1; }
-    ( unset HX_IN_MAIN HX_FROM_WORKTREE; proj_sh "$dir" "$cmd" ) < /dev/null
+  [ -z "$CK_BAD" ] || { echo "${CK_BAD%%$'\n'*} is not \"cause<TAB>command\": fix it with the user (bash harness/bin/doctor.sh)"; return 1; }
+  for (( i = 0; i < CK_N; i++ )); do
+    ( unset HX_IN_MAIN HX_FROM_WORKTREE; proj_sh "$dir" "${CK_CMD[i]}" ) < /dev/null
     rc=$?
-    [ "$rc" -eq 0 ] || { timing checks "${HX_TID:--}" $(( SECONDS - t0 )) 0 "$rc"; echo "check $cause failed (exit $rc)"; return 1; }
-  done < "$CHECKS_TSV"
-  [ "$n" -eq 0 ] || timing checks "${HX_TID:--}" $(( SECONDS - t0 )) 0 0
+    [ "$rc" -eq 0 ] || { timing checks "${HX_TID:--}" $(( SECONDS - t0 )) 0 "$rc"; echo "check ${CK_CAUSE[i]} failed (exit $rc)"; return 1; }
+  done
+  timing checks "${HX_TID:--}" $(( SECONDS - t0 )) 0 0
   return 0
+}
+# pending_checks — the proposals that wait for the user, with what the user needs to decide; nothing when none.
+pending_checks() {
+  [ -f "$PROPOSALS" ] || return 0
+  awk '
+    function out() {
+      if (c == "" || st !~ /^proposed/) return
+      if (!n++) print "Automatic checks waiting for the user (harness/memory/check-proposals.md):"
+      print "  " n ". " c "  Scope: " (sc == "" ? "project" : sc) (ls == "" ? "" : "  Lessons: " ls)
+      print "     Command: " (cmd == "" ? "(none yet: draft one first: bash harness/bin/learn.sh check propose " c " \"<one-line command>\" \"why\")" : cmd)
+      print "     Why: " (why == "" ? "its root cause came back (read the lessons)" : why)
+    }
+    { sub(/\r$/, "") }
+    /^## / { out(); c = substr($0, 4); sub(/[ \t]+$/, "", c); st = sc = cmd = why = ls = ""; next }
+    /^Status: / { st = substr($0, 9) } /^Scope: / { sc = substr($0, 8) } /^Command: / { cmd = substr($0, 10) }
+    /^Why: / { why = substr($0, 6) } /^Lessons: / { ls = substr($0, 10) }
+    END { out(); if (n) {
+      print "Show the user each one now, with its command and reason, and ask: Global, Project or Dismiss. Only the user decides; never approve one yourself."
+      print "  Global (every project):      bash harness/bin/learn.sh check approve --global <cause>"
+      print "  Project (only this one):     bash harness/bin/learn.sh check approve <cause>"
+      print "  Dismiss (fixed in a script or a document): bash harness/bin/learn.sh check dismiss <cause> \"what was fixed\"" } }' "$PROPOSALS"
 }
 # file_epoch <file> — its modification time in seconds (GNU date, else BSD stat); nothing when unknown.
 file_epoch() { date -r "$1" +%s 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
@@ -594,11 +645,25 @@ EOF
 }
 
 # ---- 1.2.2: upgrade notice ----
+# _main_dir -> REPLY: the main harness's folder (harness/.main), or "".
+_main_dir() {
+  REPLY="$(tr -d '\r\n' < "$HARNESS_DIR/.main" 2>/dev/null)"; [ -n "$REPLY" ] || return 0
+  local m="$REPLY"
+  [ -z "${HX_IN_WSL:-}" ] || _hx_mnt "$m" || REPLY="$m"
+  return 0
+}
+# gchecks_vs_main — 0: harness/global-checks.tsv is the main harness's copy; 1: it differs; 2: no main harness to compare with.
+gchecks_vs_main() {
+  local f a b
+  _main_dir; f="$REPLY/package/harness/global-checks.tsv"
+  [ -n "$REPLY" ] && [ -f "$f" ] || return 2
+  a="$(tr -d '\r' < "$f")"; b="$(tr -d '\r' 2>/dev/null < "$GCHECKS_TSV")"
+  [ "$a" = "$b" ]
+}
 # upgrade_available -> the main harness's newer package version, or nothing.
 upgrade_available() {
   local m v mine
-  m="$(tr -d '\r\n' < "$HARNESS_DIR/.main" 2>/dev/null)"; [ -n "$m" ] || return 0
-  [ -z "${HX_IN_WSL:-}" ] || { _hx_mnt "$m" && m="$REPLY"; }
+  _main_dir; m="$REPLY"; [ -n "$m" ] || return 0
   v="$(tr -d '\r\n' < "$m/package/harness/VERSION" 2>/dev/null)"; [ -n "$v" ] || return 0
   mine="$(tr -d '\r\n' < "$HARNESS_DIR/VERSION" 2>/dev/null)"
   [ "$v" != "$mine" ] && [ "$(printf '%s\n%s\n' "$mine" "$v" | sort -V | tail -n 1)" = "$v" ] && echo "$v"
@@ -765,16 +830,21 @@ _work_tree() {
   rm -f "$ix" "$ix.lock"
   [ -n "$REPLY" ]
 }
-# _pre_sum -> REPLY: a checksum of PRE_REVIEW_COMMAND and harness/checks.tsv; a changed command or check list
-# is never taken as already run.
-_pre_sum() { REPLY="$( { printf '%s\n' "${PRE_REVIEW_COMMAND:-}"; tr -d '\r' < "$CHECKS_TSV" 2>/dev/null; } | cksum | cut -d ' ' -f 1)"; }
+# _pre_sum -> REPLY: a checksum of PRE_REVIEW_COMMAND, harness/checks.tsv and the global checks that run here; a
+# changed command or check list is never taken as already run.
+_pre_sum() {
+  local i g=""
+  _checks_load
+  for (( i = 0; i < CK_N; i++ )); do [ "${CK_FROM[i]}" = project ] || g="$g${CK_CAUSE[i]}"$'\t'"${CK_CMD[i]}"$'\n'; done
+  REPLY="$( { printf '%s\n' "${PRE_REVIEW_COMMAND:-}"; tr -d '\r' 2>/dev/null < "$CHECKS_TSV"; printf '%s' "$g"; } | cksum | cut -d ' ' -f 1)"
+}
 ready_file() { echo "$HARNESS_DIR/progress/ready_$1"; }
 # ready_ok <id> — feature.sh ready passed on exactly these files, with the same commands. REPLY: why not.
 ready_ok() {
   local t s now
   REPLY="no pre-review record"; [ -f "$(ready_file "$1")" ] || return 1
   IFS=$'\t' read -r t s _ < "$(ready_file "$1")"; s="${s%"$CR"}"
-  _pre_sum; [ "$s" = "$REPLY" ] || { REPLY="PRE_REVIEW_COMMAND or harness/checks.tsv changed since"; return 1; }
+  _pre_sum; [ "$s" = "$REPLY" ] || { REPLY="PRE_REVIEW_COMMAND or an approved check (harness/checks.tsv, global-checks.tsv) changed since"; return 1; }
   _work_tree "$(feature_dir "$1")" || { REPLY="git could not read the files"; return 1; }
   [ "$t" = "$REPLY" ] || { REPLY="files changed since"; return 1; }
   return 0

@@ -66,6 +66,16 @@ OUT="$(bash "$M/bin/status.sh" 2>&1)"; has "status: the next project" "second "
 OUT="$(bash "$M/bin/status.sh" --json 2>&1)"; has "status --json: the first project" '"name": "proj"'; has "status --json: the next project" '"name": "second"'
 OUT="$(bash "$M/bin/scorecard.sh" 2>&1)"; has "scorecard: the first project" "== proj =="; has "scorecard: the next project" "== second =="
 
+step "4d. 1.8.0: sync-all from cmd.exe, paths with spaces"
+( cd "$P" && git add -A && git commit -q -m state ) >/dev/null 2>&1
+printf 'win-rule\ttest -f test.sh\t2026-12-20\n' >> "$M/package/harness/global-checks.tsv"
+sa() { printf '@echo off\r\ncall "%s\\hm.cmd" sync-all %s\r\nexit /b %%ERRORLEVEL%%\r\n' "$WM" "$1" > "$SCR/sa.bat"; OUT="$(cmd.exe //c "$(cygpath -w "$SCR/sa.bat")" < /dev/null 2>&1)"; RC=$?; }
+date +%s > "$P/harness/progress/.active"; sa ""; has "a project in use is left alone" "- proj: an AI session"
+rm -f "$P/harness/progress/.active"; sa ""; has "the plan names the file" "update  harness/global-checks.tsv"; has "and changes nothing" "Nothing was changed"
+sa "--yes"; eq "sync-all --yes" "$RC" "0"; has "the commit command quotes the path" "git -C \"$MP\" add"
+eq "the global check arrived" "$(grep -c '^win-rule' "$P/harness/global-checks.tsv")" "1"
+OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; has "doctor lists it" "global automatic check 'win-rule'"; case "$OUT" in *"differs from the main harness"*) fail "the same copy reads as the same (WSL and Windows paths)" "$OUT";; *) pass;; esac
+
 step "4c. install-main from cmd.exe, with Windows paths"
 cp -R "$SRC/.claude" "$SRC/AGENTS.md" "$SRC/CLAUDE.md" "$SRC/INSTALL.md" "$SRC/.gitignore" "$SRC/.gitattributes" "$M/"
 WS="$(cygpath -w "$SCR")"
@@ -103,12 +113,14 @@ else
   case "$OUT" in *"/mnt/"*) fail "a /mnt/ path in the output" "$OUT";; *) pass;; esac
   OUT="$(printf '{"tool_name":"Read","tool_input":{"file_path":".env"}}' | CLAUDE_PROJECT_DIR="$WP" bash "$WP\\harness\\hooks\\secrets_guardian.sh" 2>&1)"; RC=$?
   eq "the hook started by a Windows path reads stdin in WSL and blocks" "$RC" "2"
-  printf 'sleep 60\n' > "$P/slow.sh"
+  # An unusual length names this test's own process: other programs on the machine run sleep.exe too.
+  printf 'sleep 61.73\n' > "$P/slow.sh"
+  own_sleeps() { powershell.exe -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { \$_.Name -eq 'sleep.exe' -and \$_.CommandLine -like '*61.73*' }).Count" | tr -d '\r\n '; }
   sed -i 's/^TEST_COMMAND=.*/TEST_COMMAND="bash slow.sh"/' "$P/harness/config.sh"
   bash harness/bin/feature.sh test "$WID" >/dev/null 2>&1 & 
-  sleep 8; n1="$(tasklist.exe 2>/dev/null | grep -ci '^sleep.exe')"
-  MSYS_NO_PATHCONV=1 wsl.exe --exec bash -c 'pkill -TERM -f "^bash /mnt/.*feature.sh test"' >/dev/null 2>&1; sleep 6
-  n2="$(tasklist.exe 2>/dev/null | grep -ci '^sleep.exe')"
+  sleep 8; n1="$(own_sleeps)"
+  MSYS_NO_PATHCONV=1 wsl.exe --exec bash -c 'pkill -TERM -f "^bash /mnt/.*/My App . Co/proj/.*feature.sh test"' >/dev/null 2>&1; sleep 6
+  n2="$(own_sleeps)"
   eq "a stop ends the Windows test process (sleep.exe before|after)" "$n1|$n2" "1|0"
   sed -i 's/^TEST_COMMAND=.*/TEST_COMMAND="bash test.sh"/' "$P/harness/config.sh"
 fi

@@ -101,7 +101,7 @@ at once; these screens turn it on in an older project, or tune it. Screens, one 
 
 | Screen | Ask | Choices (recommended first) | Sets |
 |---|---|---|---|
-| T1 · Version | Only if `install <P> --dry-run` plans changes: "Team mode works best with harness 1.7.0. Upgrade this project first?" | Upgrade first (Recommended) / Cancel | the upgrade path of Menu 1b, then back here |
+| T1 · Version | Only if `install <P> --dry-run` plans changes: "Team mode works best with harness 1.8.0. Upgrade this project first?" | Upgrade first (Recommended) / Cancel | the upgrade path of Menu 1b, then back here |
 | T2 · How many | "How many features may be built at the same time?" | 5 (Recommended) / 2 or 3 (a small or busy computer) / One at a time: turn team mode off / Back | `PARALLEL`; off is `PARALLEL=1`, then skip to T7 |
 | T3 · Tests | "Can several test runs go at the same time?" Look first: a test command that uses a shared database, fixed ports or one browser cannot | 3 at a time (Recommended when the tests share nothing) / One at a time (Recommended otherwise, or when unsure) / Back | `TESTS_AT_ONCE=3` or `1` |
 | T4 · Decisions | "Who decides technical questions while it works?" | The stronger AI (arbiter) decides; I am asked only about security, data, money, compliance, permissions, business rules or anything irreversible (Recommended) / Ask me every question | `DECIDE=advisor` or `user` |
@@ -132,6 +132,7 @@ The project list (`brain/INDEX.md`) is offered as "Other" here or when asked.
 | Choice | Then |
 |---|---|
 | Share lessons now (Recommended) | `sync --dry-run`, say in plain words what would move, confirm screen, `sync` |
+| Share and upgrade every idle project | `sync-all`, say in plain words what would be upgraded, which checks would go to every project and which projects are busy and why; confirm screen; `sync-all --yes`; then the Save screen for the projects it names |
 | Teach every project something | Screen: A rule or lesson (`learn "<text>"`, then `sync`) / A requirement every new app should consider (screen for its kind: security / data / operations / other, then `catalog add --tag <kind> "<text>"`, then `sync`). The text is typed in "Other" |
 | Give a helper or skill to every project | Pick a helper or skill from a registered project (list them), copy it into `package/harness/roles/` or `package/harness/skills/` with its index rows (INSTALL.md K3) or into `brain/skills/<name>/` for a skill, then the "Upgrade every project" path of Menu 1b |
 | Clean up | Screen: Shared lessons (the curate flow: `curate`, write proposals, `curate plan`, show them as choices "Apply all (Recommended)" / "Let me pick" / Cancel, `curate apply --yes`, `sync`) / Show all skills (`skills`) |

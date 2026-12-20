@@ -115,7 +115,8 @@ There is one main harness for all of them, and one independent `harness/` inside
 6. `bash bin/status.sh` shows the same projects as a table in the terminal.
 7. `bash bin/sync.sh` moves lessons: `--global` lessons and lessons recorded in two or more
    projects go up to `brain/lessons.md`; the brain's lessons and `brain/skills/` go down to
-   every project. Run it after work sessions, or whenever the user asks.
+   every project. Run it after work sessions, or whenever the user asks. `bash bin/sync-all.sh` does
+   this and also upgrades every idle project (section "Upgrade to 1.8.0").
 
 ## D. Hooks (optional; Claude Code and Codex only)
 
@@ -157,6 +158,33 @@ If nothing is out of date it says "Nothing to change"; a second run after an upg
   are refreshed automatically. For old role files, ask the AI in the project: "Refresh the role
   files from the harness package, keeping our own steps".
 - Many projects at once: `bash bin/install-all.sh <folder>`, then `--yes` (section C).
+
+### Upgrade to 1.8.0 — what changes for a project
+
+- **Global checks.** `harness/global-checks.tsv` (from the main harness, replaced by every upgrade) runs next
+  to the project's own `harness/checks.tsv`: at `feature.sh ready`, `done`, `batch.sh docs`, `final` and
+  `close --pr`, without AI tokens. For one cause the project's own line runs, so you can replace a global
+  check that does not fit: `learn.sh check approve <cause> "<command>"`. Neither file may change through a
+  feature or a fix; a session start says so when the global file is not the main harness's copy.
+- **Where a check belongs.** `learn.sh check propose --scope global|project|workflow` (default `project`);
+  you answer Global (`check approve --global <cause>`), Project (`check approve <cause>`) or Dismiss
+  (`check dismiss <cause> "what was fixed"`; it comes back if the cause does). `batch.sh close` prints the
+  waiting ones and the AI asks you. `--global` runs at once in that project; `sync-all` takes it to the others.
+- **`close --pr` refuses while unfinished work started from the integration branch,** a parked feature
+  included: deleting the branch made that work impossible to merge. Finish it, or roll it back (its work stays
+  on a branch of its own). `batch.sh cleanup` removes a merged branch whose folder was in use at the close.
+- Proposals, approved checks and start records from 1.7.0 keep working.
+
+**All idle projects at once (from the main harness).** `bash bin/sync-all.sh` shows the plan, `--yes` applies it
+(`--only "A,B"`, `--skip "C"`; `upgrade-all` is the same command): it runs `sync`, adds the checks you approved for every project to
+`package/harness/global-checks.tsv`, and upgrades each registered project that is idle. A project with an AI
+session in the last minutes, an open batch or integration branch, a feature in progress or parked, or
+uncommitted changes outside `harness/` is listed with the reason and not written. Nothing is committed: it prints
+the commit command of each project (team mode starts no feature there before that commit).
+Only approvals committed in the project count. A cause or command that holds an absolute path or a project's name is not promoted, because `install-main` copies
+`package/` to other main harnesses. To retire a global check, delete its line there and run `sync-all`:
+`brain/promoted-checks.tsv` remembers it, so only a newer approval adds it again. `install-main` keeps the
+target's own global checks and adds only new ones.
 
 ### Upgrade to 1.7.0 — what changes for a project
 
@@ -716,7 +744,7 @@ whether that helps.
 | Record | AI, forced | After a rollback no feature can start, and after a REJECT the feature cannot be done, until `learn.sh` records a **new** lesson. A repeat does not count. |
 | Recall | `init.sh` | Every session starts with the last project and global lessons, and a LESSON DUE notice if one is owed. |
 | Root cause | AI, forced after a final-check finding, and after a REJECT when the final check is on | `learn.sh --cause <cause> [--paths "..."]` records why it went wrong. `feature.sh start` shows the next builder up to 5 lessons whose paths or cause fit the task. |
-| Automatic check | AI proposes, you approve | When two lessons share a cause, `learn.sh` writes a proposal in `memory/check-proposals.md`. The AI drafts a one-line command (`learn.sh check propose`); only you run `learn.sh check approve <cause>`. Then `done` and `batch.sh close --pr` run it and refuse when it fails. |
+| Automatic check | AI proposes, you approve | When two lessons share a cause, `learn.sh` writes a proposal in `memory/check-proposals.md`. The AI drafts a one-line command (`learn.sh check propose`); only you run `learn.sh check approve [--global] <cause>` or `check dismiss`. Then `done` and `batch.sh close --pr` run it and refuse when it fails. |
 | Share | `bin/sync.sh` | `--global` lessons, and lessons recorded in two or more projects, go to the brain and back to every project. |
 | Curate | AI proposes, you approve | `curate.sh` lists lessons and likely duplicates. The AI writes `DROP` / `REWORD` / `MERGE` lines in `harness/memory/curate.md`; `curate.sh plan` shows the change; `curate.sh apply --yes` applies it after you agree. Removed lessons go to `memory/retired.md` and cannot come back by accident. The brain has the same: `bin/curate.sh`, then `sync`. |
 | Measure | `score.sh`, `bin/scorecard.sh` | Per month: features done, rollbacks, rejects, refused `done`, escalations, lessons, first-pass rate; failures by layer. Better = fewer rollbacks, rejects and refusals, first-pass going up. `score.sh --batches`: per batch and per review mode, minutes, review and fix rounds, escaped defects, tokens where reported (section W, "Final check"). |
@@ -1120,8 +1148,9 @@ branch takes it. With `PARALLEL=1` every feature keeps its own review.
 | Fix | `batch.sh fixed <n>` | The implementer fixed it in `.worktrees/_pr`: commits only that change as "fix <crit>: finding <n>"; refused when nothing changed |
 | Re-check | `batch.sh refix <n>` | Prints only the finding, the fix diff and the affected tests. The reviewer rewrites only that row and the verdict. No test run |
 | Your decision | `batch.sh accept <crit> "reason"` | You accept a MISSING or DIFFERENT criterion; the reason (10 characters or more) goes to `progress/accepted.tsv` and `memory/decisions.md`. Only you run it, or tell the AI to |
+| Left over | `batch.sh cleanup` | Removes an integration branch that is already in your branch, when `close --pr` could not (its folder was in use) |
 | Your branch moved | `batch.sh sync` | Merges your branch into the integration branch; on a conflict it stops and says where |
-| Close the pull request | `batch.sh close --pr` | In this order: no task running, the documentation pass, no open finding, the report complete and newer than the branch's last commit (not needed when `batch.sh final` said so); then `TEST_COMMAND` once on the integration branch (left out when it is still exactly the commit `done` tested with the same command; a test slot; none free: exit 75, nothing recorded) and the approved checks; then it fast-forwards your branch (not possible: "batch.sh sync" first), archives the report, findings and acceptances, and removes the integration branch |
+| Close the pull request | `batch.sh close --pr` | In this order: no task running, none parked or unfinished that started from this branch, the documentation pass, no open finding, the report complete and newer than the branch's last commit (not needed when `batch.sh final` said so); then `TEST_COMMAND` once on the integration branch (left out when it is still exactly the commit `done` tested with the same command; a test slot; none free: exit 75, nothing recorded) and the approved checks; then it fast-forwards your branch (not possible: "batch.sh sync" first), archives the report, findings and acceptances, and removes the integration branch |
 
 The report, one row per criterion:
 
@@ -1140,8 +1169,8 @@ is not PASS while such a row is left.
 5 lessons whose paths or cause fit the task ("Lessons to read first:"). When two lessons of the project
 have the same cause, `learn.sh` adds a proposal to `harness/memory/check-proposals.md` and says so. The
 AI drafts a one-line command (`learn.sh check propose <cause> "<command>" "why"`); only you approve it
-(`learn.sh check approve <cause>`, which writes `harness/checks.tsv`) or reject it
-(`learn.sh check reject <cause> "why"`). `done` and `close --pr` run every approved check and refuse when
+(`learn.sh check approve <cause>`, which writes `harness/checks.tsv`; `--global` for every project), dismiss it
+(`learn.sh check dismiss <cause> "what was fixed"`) or reject it (`learn.sh check reject <cause> "why"`). `done` and `close --pr` run every approved check and refuse when
 one fails. `learn.sh check list` shows them.
 
 **Measuring.** `bash harness/bin/score.sh --batches` lists each closed batch: review mode, minutes from

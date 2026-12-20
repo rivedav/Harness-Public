@@ -1,0 +1,5 @@
+# Global checks: the automatic checks every project runs (0 AI tokens), next to its own harness/checks.tsv.
+# Owned by the harness: an upgrade replaces this file. Only the user approves a check, in a project:
+#   bash harness/bin/learn.sh check approve --global <cause>    (the main harness's sync then adds it here)
+# One check per line: cause<TAB>one-line command<TAB>date. It runs in the project's folder and must exit 0 where it
+# does not apply. A project replaces one with its own line for the same cause in harness/checks.tsv.

@@ -90,15 +90,29 @@ finish_state() {
   rm -f "$HARNESS_DIR/progress/parked_$1"
 }
 
-# The approved automatic checks: only the user changes them (learn.sh check approve), never a feature.
-CHECKS_REL="harness/checks.tsv"
-checks_sum() { local f="${CHECKS_TSV:-$HARNESS_DIR/checks.tsv}"; if [ -f "$f" ]; then tr -d '\r' < "$f" | cksum | cut -d ' ' -f 1; else echo none; fi; }
-# checks_approved_since_start <id> — the user approved a check after the feature started (scores.tsv order).
+# The approved automatic checks: only the user changes them (learn.sh check approve; the global ones: an upgrade
+# from the main harness), never a feature.
+CHECKS_REL="harness/checks.tsv"; GCHECKS_REL="harness/global-checks.tsv"
+checks_sum() { if [ -f "$1" ]; then tr -d '\r' < "$1" | cksum | cut -d ' ' -f 1; else echo none; fi; }
+# checks_unchanged <id> — both files of the main folder (the ones that run) are as they were at start. REPLY: the one that is not. checks.tsv
+# may have got the user's approval since; global-checks.tsv may have been replaced by an upgrade (then it is the main
+# harness's copy). For a feature in its own worktree the committed file is fine too: the main folder goes on
+# meanwhile (a pull, an upgrade that was saved), and only an unsaved change there is suspect. A record from before 1.8.0 has one line: the global file is not compared.
+_checks_saved() { has_wt "$1" && [ -z "$(git -C "$PROJECT_DIR" status --porcelain -- "$2" 2>/dev/null)" ]; }
+checks_unchanged() {
+  local a="" b=""
+  { IFS= read -r a; IFS= read -r b; } < "$HARNESS_DIR/progress/checksbase_$1"
+  a="${a%$'\r'}"; b="${b%$'\r'}"
+  [ "$a" = "$(checks_sum "$CHECKS_TSV")" ] || checks_approved_since_start "$1" || _checks_saved "$1" "$CHECKS_REL" || { REPLY="$CHECKS_REL"; return 1; }
+  [ -z "$b" ] || [ "$b" = "$(checks_sum "$GCHECKS_TSV")" ] || gchecks_vs_main || _checks_saved "$1" "$GCHECKS_REL" || { REPLY="$GCHECKS_REL"; return 1; }
+  return 0
+}
+# checks_approved_since_start <id> — the user approved (or removed) a check after the feature started (scores.tsv order).
 checks_approved_since_start() {
   [ -f "$SCORES" ] || return 1
-  tr -d '\r' < "$SCORES" | awk -F '\t' -v id="$1" '$2 == "start" && $3 == id { a = 0 } $2 == "check_approve" { a = 1 } END { exit !a }'
+  tr -d '\r' < "$SCORES" | awk -F '\t' -v id="$1" '$2 == "start" && $3 == id { a = 0 } $2 == "check_approve" || $2 == "check_reject" { a = 1 } END { exit !a }'
 }
-CHECKS_MSG="only \`bash harness/bin/learn.sh check approve\` (the user) changes approved checks. Undo that change, then done again."
+CHECKS_MSG="only \`bash harness/bin/learn.sh check approve\` (the user) changes approved checks, and only an upgrade from the main harness the global ones. Undo that change (or, after an upgrade, upgrade again from the main harness), then done again."
 
 # refuse <id> <reason> — log a refused "done" (so the scorecard counts it) and stop.
 refuse() { log_event feature_done_refused "$1 $2"; score refused "$1" "$2"; die "$2"; }
@@ -476,7 +490,7 @@ case "$cmd" in
       printf 'Plan: (one line; the leader fills this in)\nNext step: (keep this current, so a new session can resume)\nBlockers: none\n'
     } > "$(current_file "$id")"
     printf '%s %s %s %s\n' "$(epoch)" "${sha:-none}" "$clean" "$sbr" > "$(start_file "$id")"
-    [ "$use_wt" = "yes" ] || checks_sum > "$HARNESS_DIR/progress/checksbase_$id"   # done compares (main folder)
+    { checks_sum "$CHECKS_TSV"; checks_sum "$GCHECKS_TSV"; } > "$HARNESS_DIR/progress/checksbase_$id"   # done compares
     rm -f "$FSTART" "$DOCBASE"
     docs_snapshot > "$(docbase_file "$id")"
     log_event feature_start "$id $(feature_title "$l")"
@@ -529,7 +543,7 @@ case "$cmd" in
     ck="$(HX_TID="$id" run_checks "$dir" 2>&1)"; rc=$?
     if [ $rc -ne 0 ]; then
       printf '%s\n' "$ck" | tail -n 40; log_event feature_ready "$id fail"
-      die "an approved check fails (harness/checks.tsv). The implementer fixes it, then: bash harness/bin/feature.sh ready $id"
+      die "an approved check fails (harness/checks.tsv, global-checks.tsv). The implementer fixes it, then: bash harness/bin/feature.sh ready $id"
     fi
     _work_tree "$dir" || die "git could not read the files in $dir."
     [ "$REPLY" = "$before" ] || die "the pre-review checks changed files in $dir (a formatter or --fix?). Keep or undo those changes, then run ready again; nothing was recorded."
@@ -539,7 +553,7 @@ case "$cmd" in
       echo "# Diff summary of $id (feature.sh ready; read this first, open files only where needed)"
       echo
       echo "Files: tree $tree. Measured from: ${base:-unknown}. Folder: ${dir#"$PROJECT_DIR"/}"
-      echo "Already passed here, do not run again: ${PRE_REVIEW_COMMAND:-no PRE_REVIEW_COMMAND set}; approved checks (harness/checks.tsv): $(awk -F '\t' 'NF >= 2 && $1 !~ /^#/ { n++ } END { print n + 0 }' "$CHECKS_TSV" 2>/dev/null || echo 0)."
+      echo "Already passed here, do not run again: ${PRE_REVIEW_COMMAND:-no PRE_REVIEW_COMMAND set}; approved checks (harness/checks.tsv, global-checks.tsv): $CK_N."
       echo
       echo "## Changed files"
       if [ -n "$base" ]; then git -C "$dir" -c core.quotePath=false diff --stat=100 --no-renames "$base" -- . $(state_pathspec) 2>/dev/null | tail -n 60; fi
@@ -1076,9 +1090,11 @@ case "$cmd" in
       mb="$(git -C "$wt" merge-base HEAD "$(start_branch "$id")" 2>/dev/null)"
       touched="$(git -C "$wt" diff --name-only "$mb" HEAD -- $STATE_PATHS 2>/dev/null)"
       [ -z "$touched" ] || refuse "$id" "branch $(wt_branch "$id") changes harness state files ($(printf '%s' "$touched" | tr '\n' ' ')); only the scripts in the main folder may change them."
-      { [ -z "$(git -C "$wt" diff --name-only "$mb" HEAD -- "$CHECKS_REL" 2>/dev/null)" ] \
-          && [ -z "$(git -C "$wt" status --porcelain -- "$CHECKS_REL" 2>/dev/null)" ]; } \
-        || refuse "$id" "$CHECKS_REL changed on $id's branch: $CHECKS_MSG"
+      touched="$(git -C "$wt" diff --name-only "$mb" HEAD -- "$CHECKS_REL" "$GCHECKS_REL" 2>/dev/null; git -C "$wt" status --porcelain -- "$CHECKS_REL" "$GCHECKS_REL" 2>/dev/null)"
+      if [ -n "$touched" ]; then
+        case "$touched" in *"$GCHECKS_REL"*) touched="$GCHECKS_REL";; *) touched="$CHECKS_REL";; esac
+        refuse "$id" "$touched changed on $id's branch: $CHECKS_MSG"
+      fi
       wt_commit "$id" "$id: $(oneline "$summary")" || refuse "$id" "could not commit the work in $wt"
       tested="$(git -C "$wt" rev-parse HEAD)"
       if [ "$inbatch" = "yes" ]; then
@@ -1096,10 +1112,9 @@ case "$cmd" in
       fi
     fi
 
-    if [ -z "$wt" ] && [ -f "$HARNESS_DIR/progress/checksbase_$id" ]; then
-      # In the main folder: the approved checks are as they were at start, unless the user approved one since.
-      [ "$(tr -d '\r\n' < "$HARNESS_DIR/progress/checksbase_$id")" = "$(checks_sum)" ] || checks_approved_since_start "$id" \
-        || refuse "$id" "$CHECKS_REL changed while $id was in progress: $CHECKS_MSG"
+    if [ -f "$HARNESS_DIR/progress/checksbase_$id" ]; then
+      # The main folder's files are the ones that run: the approved checks are as they were at start, unless the user approved one since.
+      checks_unchanged "$id" || refuse "$id" "$REPLY changed while $id was in progress: $CHECKS_MSG"
     fi
 
     note=""
@@ -1119,13 +1134,13 @@ case "$cmd" in
         refuse "$id" "tests fail ($TEST_COMMAND, exit $rc). $id stays in_progress."
       fi
     fi
-    # The automatic checks the user approved (harness/checks.tsv): a failure counts like failing tests.
+    # The automatic checks the user approved (harness/checks.tsv, global-checks.tsv): a failure counts like failing tests.
     ck="$(HX_TID="$id" run_checks "$(feature_dir "$id")" 2>&1)"; rc=$?
     if [ $rc -ne 0 ]; then
       printf '%s\n' "$ck" | tail -n 40
       record_attempt "$id" "$ck" "$rc"
       cl="$(printf '%s\n' "$ck" | tail -n 1)"
-      refuse "$id" "an approved check fails (${cl:-exit $rc}; harness/checks.tsv). $id stays in_progress."
+      refuse "$id" "an approved check fails (${cl:-exit $rc}; harness/checks.tsv, global-checks.tsv). $id stays in_progress."
     fi
 
     state_lock

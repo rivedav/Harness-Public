@@ -16,6 +16,7 @@
 #   batch.sh refix <n>        what the reviewer re-checks for finding n: the finding, the fix diff, its tests
 #   batch.sh accept <crit> "reason"   the USER accepts a difference (never the AI unasked)
 #   batch.sh sync             bring your branch into the integration branch
+#   batch.sh cleanup          remove an integration branch that is merged but could not be removed by close --pr
 #   close --pr then runs the tests once (not again on the very commit feature.sh done tested), fast-forwards your
 #   branch and removes the integration branch. Tasks that are all high risk, each reviewed on its own, need no report.
 # The leader reads harness/roles/leader.md ("Team mode") for the whole cycle.
@@ -31,7 +32,7 @@ if ! team_on && [ "$due_only" = "no" ]; then
   [ "$cmd" = "status" ] && { echo "Team mode is off (PARALLEL=$PARALLEL in harness/config.sh): features run one at a time with feature.sh."; exit 0; }
   die "team mode is off (PARALLEL=$PARALLEL in harness/config.sh). Features run one at a time with feature.sh."
 fi
-case "$cmd" in plan|check|close|accept|fix|fixed|sync) state_lock;; esac
+case "$cmd" in plan|check|close|accept|fix|fixed|sync|cleanup) state_lock;; esac
 # The final check (helpers in teamlib.sh). Without final_mode everything below behaves as before.
 FINAL_ON="no"; type final_mode >/dev/null 2>&1 && final_mode && FINAL_ON="yes"
 _need() { local f; for f in "$@"; do type "$f" >/dev/null 2>&1 || die "the harness lacks $f (harness/bin/teamlib.sh or lib.sh): update the harness, then try again."; done; }
@@ -541,6 +542,9 @@ case "$cmd" in
     _pass
     [ -z "$RUNL" ] || echo "Still in progress in batch $OB: $RUNL. Finish or park them first, then run this again."
     [ -n "$GRP" ] || { echo "No documentation pass is due."; exit 0; }
+    if [ -z "$RUNL" ]; then   # 1.8.0: the approved checks first (0 AI tokens), so no documenter is paid for code that goes back
+      out="$(HX_TID="${IB:-$BID}" run_checks "$WD" 2>&1)" || { printf '%s\n' "$out" | tail -n 20; die "an approved check fails (harness/checks.tsv, global-checks.tsv): no documenter is needed yet. Fix it first, then: bash harness/bin/batch.sh docs"; }
+    fi
     _docs_to_update() { # <impl report> -> REPLY: the text under each "Docs to update:"
       local line s r on="" got="" bul="" out=""
       while IFS= read -r line || [ -n "$line" ]; do
@@ -606,7 +610,10 @@ case "$cmd" in
       if [ "$pr" = "yes" ]; then [ -n "$GRP" ] || [ "$INT_ON" = "yes" ] || die "nothing to close: no batch is open and no documentation pass is due."
       else die "no batch is open (batch.sh check opens one).${DUE:+ The documentation pass for $DUE is due: bash harness/bin/batch.sh docs, then: bash harness/bin/batch.sh close --pr}"; fi
     fi
-    for i in $RUNL; do prob "$i is in progress: finish it (done) or park it first"; done
+    for i in $RUNL; do
+      if [ "$pr" = "yes" ] && [ "$INT_ON" = "yes" ]; then prob "$i is in progress: finish it (done) first"
+      else prob "$i is in progress: finish it (done) or park it first"; fi
+    done
     if review_lean && [ "$REQUIRE_REVIEW" = "yes" ]; then
       for i in $DONEL; do _rec "$i" verdict; [ "$REPLY" = approve ] || prob "$i is done without an APPROVE"; done
     fi
@@ -661,12 +668,12 @@ case "$cmd" in
       [ "$instate" = "yes" ] && continue
       # Instruction and agent files change what every AI session does: never part of this commit.
       shopt -s nocasematch
-      case "/$f" in */AGENTS.md|*/CLAUDE.md|*/CLAUDE.local.md|/.claude/*|/harness/roles/*|/harness/skills/*|/harness/bin/*|/harness/hooks/*)
+      case "/$f" in */AGENTS.md|*/CLAUDE.md|*/CLAUDE.local.md|/.claude/*|/harness/roles/*|/harness/skills/*|/harness/bin/*|/harness/hooks/*|/harness/checks.tsv|/harness/global-checks.tsv)
         shopt -u nocasematch; inst="$inst    $f$NL"; continue;; esac
       shopt -u nocasematch
       if _is_doc "$f"; then docs="$docs$f$NL"; else other="$other    $f$NL"; fi
     done < <(git -C "$WD" -c core.quotePath=false status --porcelain -z --untracked-files=all --no-renames 2>/dev/null)
-    [ -z "$inst" ] || prob "instruction or agent files changed (AGENTS.md, CLAUDE.md, .claude/, harness/roles/, skills/, bin/, hooks/). The documentation pass never commits them; the user decides what to do with them:$NL${inst%"$NL"}"
+    [ -z "$inst" ] || prob "instruction or agent files changed (AGENTS.md, CLAUDE.md, .claude/, harness/roles/, skills/, bin/, hooks/) or approved checks (checks.tsv, global-checks.tsv). The documentation pass never commits them; the user decides what to do with them:$NL${inst%"$NL"}"
     [ -z "$other" ] || prob "changes that are not documentation (DOC_PATHS=\"$DOC_PATHS\"); the user decides what to do with them:$NL${other%"$NL"}"
     [ -n "$probs" ] || return 0
     docs_per_pr && [ "$pr" = "no" ] && [ "$final" = "yes" ] \
@@ -687,7 +694,7 @@ case "$cmd" in
     # _final_checks — close --pr with the final check: everything that must hold before the user's branch gets
     # the integration branch. FC_IDS the tasks it covers, FC_CRITS their criteria. Nothing is written.
     _final_checks() {
-      local c s line mb
+      local c s f line mb
       _need final_problems run_checks criteria_lines int_own_only int_tested_at
       probs=""; _int_load; _covered; FC_IDS="$REPLY"; _crits $FC_IDS; FC_CRITS="$REPLY"
       FC_OWN="no"; int_own_only $FC_IDS && FC_OWN="yes"   # 1.6.0: every task reviewed on its own, nothing changed since
@@ -695,6 +702,8 @@ case "$cmd" in
       { [ -n "$IB" ] && git -C "$PROJECT_DIR" show-ref --verify -q "refs/heads/$IB"; } || prob "the integration branch ${IB:-(none)} is missing (harness/progress/integration.tsv)"
       mb="$(main_branch)"; [ -n "$IUB" ] && [ "$mb" = "$IUB" ] || prob "the main folder is on ${mb:-a detached HEAD}, but the integration branch was made from ${IUB:-(unknown)}: switch back to it"
       git -C "$WD" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && prob ".worktrees/_pr is in the middle of a merge: resolve and commit it there first"
+      _int_users   # 1.8.0: never delete the branch under work that must still merge into it
+      for c in $REPLY; do prob "$c started from $IB and is not finished$(is_parked "$c" && echo " (parked)"): closing deletes that branch, and $c could never be merged. Finish it first, or set its work aside on a branch of its own: bash harness/bin/feature.sh rollback $c \"why\""; done
       for c in $FC_IDS; do question_open "$c" && prob "$c waits on the user: $(question_text "$c")"; done
       s="$(lesson_due)"; [ -z "$s" ] || prob "a lesson is due ($s): bash harness/bin/learn.sh --cause <tag> \"...\""
       _open_list
@@ -706,13 +715,15 @@ case "$cmd" in
         prob "$IUB has commits the integration branch lacks: bring $IUB into the integration branch: bash harness/bin/batch.sh sync"
       fi
       # The approved checks change only by the user (learn.sh check approve), never through merged work.
-      if [ -n "$IB" ] && [ -n "$IUB" ] && ! git -C "$PROJECT_DIR" diff --quiet "$IUB" "$IB" -- harness/checks.tsv 2>/dev/null; then
-        prob "harness/checks.tsv differs between $IUB and the integration branch: the approved checks change only by the user (bash harness/bin/learn.sh check approve). The user decides"
-      fi
+      for f in harness/checks.tsv harness/global-checks.tsv; do
+        [ -n "$IB" ] && [ -n "$IUB" ] && ! git -C "$PROJECT_DIR" diff --quiet "$IUB" "$IB" -- "$f" 2>/dev/null || continue
+        prob "$f differs between $IUB and the integration branch: the approved checks change only by the user (bash harness/bin/learn.sh check approve), the global ones only by an upgrade on $IUB (then: bash harness/bin/batch.sh sync). The user decides"
+      done
       [ -z "$(git -C "$PROJECT_DIR" status --porcelain --untracked-files=no -- . $(state_pathspec) 2>/dev/null)" ] \
         || prob "the main folder has uncommitted changes to tracked files: ${IUB:-your branch} moves forward only without them. The user decides: commit or stash them"
       [ -z "$probs" ] || refuse_close "$probs"
     }
+    NEWCHECK="Did this work show a mistake that a fast one-line command could have caught? Propose it (bash harness/bin/learn.sh check propose [--scope global|project|workflow] <cause> \"<command>\" \"why\") and ask the user: Global, Project or Dismiss."
     FPR="no"; [ "$INT_ON" = "yes" ] && [ "$pr" = "yes" ] && FPR="yes"
     _close_checks
     if [ "$FPR" = "yes" ]; then
@@ -735,7 +746,7 @@ case "$cmd" in
       else echo "No test run on the integration branch: TEST_COMMAND is empty or KNOWN_RED=yes in harness/config.sh."
       fi
       out="$(HX_TID="$IB" run_checks "$WD" 2>&1)"; rc=$?
-      if [ $rc -ne 0 ]; then printf '%s\n' "$out" | tail -n 20; refuse_close "  - an approved check fails on the integration branch (harness/checks.tsv): fix it, then close --pr again$NL"; fi
+      if [ $rc -ne 0 ]; then printf '%s\n' "$out" | tail -n 20; refuse_close "  - an approved check fails on the integration branch (harness/checks.tsv, global-checks.tsv): fix it, then close --pr again$NL"; fi
       state_lock; _feats_load; _recs_load; _close_checks; _final_checks
       [ "$(git -C "$WD" rev-parse --verify -q HEAD)" = "$ihead" ] && [ "$(git_head)" = "$uhead" ] \
         || refuse_close "  - new commits arrived on $IB or $IUB while the tests ran: close --pr again$NL"
@@ -753,6 +764,10 @@ case "$cmd" in
       fi
       state_lock; _feats_load; _recs_load; _close_checks
       [ "$(git_head)" = "$head" ] || refuse_close "  - the main folder got new commits while the tests ran: close again$NL"
+    fi
+    if [ "$pr" = "yes" ] && [ "$FPR" = "no" ]; then   # with the final check they ran above
+      out="$(HX_TID="${BID:--}" run_checks "$WD" 2>&1)" \
+        || { printf '%s\n' "$out" | tail -n 20; refuse_close "  - an approved check fails (harness/checks.tsv, global-checks.tsv): fix it and commit, then close --pr again$NL"; }
     fi
     set -- $DUE; [ -z "$DONEL" ] || in_list "$OB" "$DUE" || set -- "$@" "$OB"; covered="$*"   # the batches of this pass
     word="batch"; [ $# -gt 1 ] && word="batches"
@@ -782,7 +797,7 @@ case "$cmd" in
       [ -f "$FINDINGS" ] && mv "$FINDINGS" "$ar/findings_$tail.tsv"
       [ -f "$ACCEPTED" ] && mv "$ACCEPTED" "$ar/accepted_$tail.tsv"
       for f in "$HARNESS_DIR"/progress/security-reviewer_fix*.md; do [ -f "$f" ] && mv "$f" "$ar/$(basename "$f" .md)_$tail.md"; done
-      rmnote=""; int_remove >/dev/null 2>&1 || rmnote=" The integration folder .worktrees/_pr or branch $IB could not be removed: the user removes it (git worktree remove, git branch -d)."
+      rmnote=""; rmwhy="$(int_remove 2>&1)" || rmnote=" The integration folder .worktrees/_pr could not be removed (${rmwhy:-no reason given}). Nothing is lost: everything in $IB is on $IUB. Delete nothing by hand; close what uses that folder, then: bash harness/bin/batch.sh cleanup"
       if [ "$FC_OWN" = "yes" ]; then
         score final_own "$IB" "tasks=$(set -- $FC_IDS; echo $#) criteria=$nc"; log_event final_own "$IB $FC_IDS"
         echo "No combined final check was needed: every task ($FC_IDS) is high risk and was reviewed on its own. $IUB moved forward to $(git -C "$PROJECT_DIR" rev-parse --short HEAD).$rmnote"
@@ -800,6 +815,7 @@ case "$cmd" in
     if [ -z "$OB" ]; then
       score docs_pass "$BID" "batches: $covered"; log_event docs_pass "$covered"
       echo "Documentation pass finished for $covered: $committed."
+      pending_checks; [ "$pr" = "no" ] || echo "$NEWCHECK"
       echo "Next: the pull request."
       exit 0
     fi
@@ -814,8 +830,22 @@ case "$cmd" in
       fin=""; [ "$INT_ON" = "yes" ] && fin=", the final check (bash harness/bin/batch.sh final)"
       echo "The documentation pass is due once, before the pull request: bash harness/bin/batch.sh docs$fin, then: bash harness/bin/batch.sh close --pr"
     fi
+    pending_checks; [ "$pr" = "no" ] || echo "$NEWCHECK"
     if [ "$pr" = "yes" ] && perpr; then echo "Next: the pull request. More batches after it: bash harness/bin/batch.sh"
     else echo "Next: bash harness/bin/batch.sh (plan the next batch)."; fi
+    ;;
+
+  cleanup)
+    # What close --pr does last, when it could not: only when nothing can be lost.
+    _pass
+    [ -n "$IB" ] || die "no integration branch is recorded (harness/progress/integration.tsv): nothing to clean up."
+    [ -z "$OB" ] || die "batch $OB is open: finish it first (bash harness/bin/batch.sh)."
+    if git -C "$PROJECT_DIR" show-ref --verify -q "refs/heads/$IB"; then
+      git -C "$PROJECT_DIR" merge-base --is-ancestor "$IB" "${IUB:-HEAD}" 2>/dev/null || die "$IB has work that ${IUB:-your branch} does not have: it is not cleaned up. Close it: bash harness/bin/batch.sh close --pr"
+    fi
+    _int_users; [ -z "$REPLY" ] || die "$REPLY started from $IB and must still merge there: $INT_USERS_HOW bash harness/bin/feature.sh rollback <id> \"why\""
+    int_remove || die "nothing was cleaned up."
+    echo "Removed the integration folder .worktrees/_pr, its branch $IB and its records. Everything in it is on ${IUB:-your branch}."
     ;;
 
   final)
@@ -841,7 +871,7 @@ case "$cmd" in
           die "the pre-review checks fail on the integration branch (PRE_REVIEW_COMMAND, exit $rc): no reviewer is needed yet. Record what broke (bash harness/bin/batch.sh fix <crit> \"...\"), the builder fixes it in .worktrees/_pr, then: bash harness/bin/batch.sh final"
         fi
       fi
-      out="$(HX_TID="$IB" run_checks "$WD" 2>&1)" || { printf '%s\n' "$out" | tail -n 20; die "an approved check fails on the integration branch (harness/checks.tsv): no reviewer is needed yet. Fix it in .worktrees/_pr, then: bash harness/bin/batch.sh final"; }
+      out="$(HX_TID="$IB" run_checks "$WD" 2>&1)" || { printf '%s\n' "$out" | tail -n 20; die "an approved check fails on the integration branch (harness/checks.tsv, global-checks.tsv): no reviewer is needed yet. Fix it in .worktrees/_pr, then: bash harness/bin/batch.sh final"; }
       echo "Pre-review checks passed on $IB (${PRE_REVIEW_COMMAND:-no PRE_REVIEW_COMMAND}; the approved checks): the reviewer does not run them again."
     fi
     _crits $ids; crits="$REPLY"; lines="$CRIT_LINES"
@@ -929,7 +959,7 @@ case "$cmd" in
     git -C "$WD" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && die ".worktrees/_pr is in the middle of a merge: resolve and commit it first."
     [ "$(git -C "$WD" symbolic-ref --short -q HEAD)" = "$IB" ] || die ".worktrees/_pr is not on the integration branch $IB: nothing was committed."
     # Only the integration folder's project files: never the harness state, never instruction or agent files,
-    # never the approved checks (harness/checks.tsv: only the user changes them, with learn.sh check approve).
+    # never the approved checks (harness/checks.tsv, global-checks.tsv: only the user changes them).
     files=""; raw=""; inst=""; skip=""
     while IFS= read -r -d '' ent; do
       if [ -n "$skip" ]; then skip=""; continue; fi
@@ -938,12 +968,12 @@ case "$cmd" in
       instate="no"; for s in $STATE_PATHS; do case "$f" in "$s"|"$s"/*) instate="yes";; esac; done
       [ "$instate" = "yes" ] && continue
       shopt -s nocasematch
-      case "/$f" in */AGENTS.md|*/CLAUDE.md|*/CLAUDE.local.md|/.claude/*|/harness/roles/*|/harness/skills/*|/harness/bin/*|/harness/hooks/*|/harness/checks.tsv)
+      case "/$f" in */AGENTS.md|*/CLAUDE.md|*/CLAUDE.local.md|/.claude/*|/harness/roles/*|/harness/skills/*|/harness/bin/*|/harness/hooks/*|/harness/checks.tsv|/harness/global-checks.tsv)
         shopt -u nocasematch; inst="$inst    $f$NL"; continue;; esac
       shopt -u nocasematch
       files="$files    $f$NL"; raw="$raw$f$NL"
     done < <(git -C "$WD" -c core.quotePath=false status --porcelain -z --untracked-files=all --no-renames 2>/dev/null)
-    [ -z "$inst" ] || die "instruction, agent or check files changed in .worktrees/_pr (AGENTS.md, CLAUDE.md, .claude/, harness/roles/, skills/, bin/, hooks/, checks.tsv). A fix never commits them; nothing was committed. The user decides what to do with them:$NL${inst%"$NL"}"
+    [ -z "$inst" ] || die "instruction, agent or check files changed in .worktrees/_pr (AGENTS.md, CLAUDE.md, .claude/, harness/roles/, skills/, bin/, hooks/, checks.tsv, global-checks.tsv). A fix never commits them; nothing was committed. The user decides what to do with them:$NL${inst%"$NL"}"
     [ -n "$files" ] || die "nothing changed in .worktrees/_pr: the builder fixes finding $n there first, without committing ($FN_CRIT: $FN_TEXT)."
     git -C "$WD" add -A -- . $(state_pathspec) || die "git add failed in .worktrees/_pr; nothing was committed."
     git -C "$WD" diff --cached --quiet && die "nothing to commit in .worktrees/_pr for finding $n."
@@ -1010,5 +1040,5 @@ case "$cmd" in
     fi
     ;;
 
-  *) die "unknown command '$cmd' (status | scouts | plan | check | review | docs | close | final | fix | fixed | refix | accept | sync)";;
+  *) die "unknown command '$cmd' (status | scouts | plan | check | review | docs | close | final | fix | fixed | refix | accept | sync | cleanup)";;
 esac

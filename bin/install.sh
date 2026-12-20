@@ -133,7 +133,7 @@ PDIR=""; [ -n "$PROFILE_NAME" ] && PDIR="$PROFILES/$PROFILE_NAME"
 
 is_owned() { # harness-owned files are replaced on upgrade; everything else is seeded once
   case "$1" in
-    README.md|VERSION|init.sh|init.cmd|hx.cmd|.gitattributes|.gitignore|bin/*|hooks/*) return 0;;
+    README.md|VERSION|global-checks.tsv|init.sh|init.cmd|hx.cmd|.gitattributes|.gitignore|bin/*|hooks/*) return 0;;
   esac
   return 1
 }
@@ -420,6 +420,13 @@ printf '%s' "$MERGE" | while IFS= read -r rel; do
 done
 [ "$MANW" = "yes" ] && cp "$NEWMAN" "$MAN"
 main_link
+# A feature in progress compares the global checks with their checksum at its start: this upgrade replaced them.
+case "$NL$CREATE$UPDATE" in *"${NL}global-checks.tsv$NL"*)
+  for f in "$H"/progress/checksbase_*; do
+    [ -f "$f" ] && [ "$(wc -l < "$f" | tr -d ' ')" -ge 2 ] || continue
+    { head -n 1 "$f"; cks "$H/global-checks.tsv"; } > "$f.tmp" && mv "$f.tmp" "$f"
+  done;;
+esac
 rm -rf "$NEWMAN" "$COMP"
 
 case "$A_ACT" in create|append) append_block "$A" "$AGENTS_BODY";; replace) replace_block "$A" "$AGENTS_BODY";; esac

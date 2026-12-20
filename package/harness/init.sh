@@ -113,6 +113,13 @@ if [ -n "$upg" ]; then
   echo "Harness $upg is in the main harness (this project has $(tr -d '\r\n' < "$HARNESS_DIR/VERSION")). Tell the user: in the main"
   echo "harness, ask \"Upgrade the harness in $NAME\" after this session. Work can continue meanwhile."
 fi
+gchecks_vs_main
+if [ $? -eq 1 ]; then
+  echo
+  echo "-- GLOBAL CHECKS DIFFER --"
+  echo "harness/global-checks.tsv is not the main harness's copy. Tell the user: in the main harness, run sync-all (it"
+  echo "upgrades this project once it is idle). Never edit the file here. Work can continue meanwhile."
+fi
 if tr -d '\r' < "$HARNESS_DIR/docs/architecture.md" 2>/dev/null | grep -q '^(Template\.'; then
   echo
   echo "-- KICKOFF NEEDED --"

@@ -191,20 +191,21 @@ if [ -f "$INTFILE" ]; then
 fi
 _open_findings; [ "$REPLY" -gt 0 ] && warning "$REPLY finding(s) of the final check are open (harness/progress/findings.tsv): the builder fixes each, then bash harness/bin/batch.sh fixed <n>"
 if [ -f "$PROPOSALS" ]; then
-  tr -d '\r' < "$PROPOSALS" | awk '/^## / { c = substr($0, 4); sub(/[ \t]+$/, "", c); next } /^Status:/ { st[c] = $2 } END { for (k in st) if (k != "" && st[k] == "proposed") print k }' | LC_ALL=C sort \
-    | while IFS= read -r c; do echo "WARNING  an automatic check is proposed for the root cause '$c' (harness/memory/check-proposals.md); only the user decides: bash harness/bin/learn.sh check approve $c, or: learn.sh check reject $c \"why\""; done > "$HARNESS_DIR/progress/.doctor.tmp"
+  tr -d '\r' < "$PROPOSALS" | awk '/^## / { c = substr($0, 4); sub(/[ \t]+$/, "", c); next } /^Scope:/ { sc[c] = $2 } /^Status:/ { st[c] = $2 } END { for (k in st) if (k != "" && st[k] == "proposed") print k "\t" (sc[k] == "" ? "project" : sc[k]) }' | LC_ALL=C sort \
+    | while IFS=$'\t' read -r c sc; do echo "WARNING  an automatic check is proposed for the root cause '$c' (scope: $sc; harness/memory/check-proposals.md); only the user decides: bash harness/bin/learn.sh check approve [--global] $c, or: learn.sh check dismiss $c \"what was fixed\", or: learn.sh check reject $c \"why\""; done > "$HARNESS_DIR/progress/.doctor.tmp"
   n="$(grep -c . "$HARNESS_DIR/progress/.doctor.tmp" || true)"; cat "$HARNESS_DIR/progress/.doctor.tmp"; rm -f "$HARNESS_DIR/progress/.doctor.tmp"; W=$(( W + n ))
 fi
-if [ -f "$CHECKS_TSV" ]; then
-  ln=0
-  while IFS=$'\t' read -r c cmd rest || [ -n "$c$cmd" ]; do
-    ln=$(( ln + 1 )); c="${c%$'\r'}"; cmd="${cmd%$'\r'}"
-    [ -n "$c$cmd" ] || continue
-    case "$c" in "#"*) continue;; esac
-    if cause_ok "$c" && [ -n "$cmd" ]; then echo "CHECK    approved automatic check '$c' (runs before every done): $cmd"
-    else problem "harness/checks.tsv line $ln is not \"cause<TAB>command<TAB>date\" (cause: kebab-case, 3 to 40 characters): every done fails until it is fixed"; fi
-  done < "$CHECKS_TSV"
-fi
+_checks_load
+for (( i = 0; i < CK_N; i++ )); do
+  k="approved"; [ "${CK_FROM[i]}" = project ] || k="global"
+  echo "CHECK    $k automatic check '${CK_CAUSE[i]}' (runs before every done): ${CK_CMD[i]}"
+done
+for c in $CK_OVER; do echo "CHECK    global automatic check '$c' is replaced by this project's own (harness/checks.tsv)"; done
+while IFS= read -r c; do
+  hint=""; case "$c" in (*global-checks*) hint=" (in the main harness, then upgrade this project)";; esac
+  [ -z "$c" ] || problem "$c is not \"cause<TAB>command<TAB>date\" (cause: kebab-case, 3 to 40 characters): every done fails until it is fixed$hint"
+done <<< "$CK_BAD"
+gchecks_vs_main; [ $? -ne 1 ] || warning "harness/global-checks.tsv differs from the main harness's copy: upgrade this project from there (sync-all, or install)"
 commit_as_ok || warning "COMMIT_AS in harness/config.sh is not \"Name <email>\"; the harness commits with plain git until it is fixed"
 np="$(bash "$HARNESS_DIR/bin/catalog.sh" pending 2>/dev/null | grep -c '^- R' || true)"
 [ "$np" -gt 0 ] && warning "$np global catalog requirement(s) not yet adopted or skipped here (bash harness/bin/catalog.sh pending)"

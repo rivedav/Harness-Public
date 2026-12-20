@@ -35,8 +35,9 @@ A small set of files that guides and checks AI coding agents in this project. An
 | `progress/findings.tsv` | Final-check mode: findings from `batch.sh fix` (number, criterion, date, base commit, open or `fixed <sha>`, text) |
 | `progress/accepted.tsv` | Final-check mode: criteria the user accepted as MISSING or DIFFERENT (`batch.sh accept`), with the reason |
 | `progress/archive/` | Closed batch plans, their combined reports and documentation reports; final-check reports, findings and acceptances after `close --pr` |
-| `memory/check-proposals.md` | Automatic checks proposed when a root cause repeats (`learn.sh`), each `Status: proposed`, `approved` or `rejected` |
-| `checks.tsv` | Checks the user approved (`cause`, one-line command, date); `done` and `close --pr` run each one |
+| `memory/check-proposals.md` | Automatic checks proposed when a root cause repeats (`learn.sh`), with their scope, command and reason, each `Status: proposed`, `approved`, `approved-global`, `dismissed` or `rejected` |
+| `checks.tsv` | Checks the user approved for this project (`cause`, one-line command, date, and `global` when they asked for it in every project); `done` and `close --pr` run each one |
+| `global-checks.tsv` | The checks of every project, from the main harness; they run the same way. An upgrade replaces the file: never edit it. A line for the same cause in `checks.tsv` runs instead |
 | `memory/lessons.md` | Lessons learned here; written by `bin/learn.sh` |
 | `memory/retired.md` | Lessons removed by `bin/curate.sh`, kept with the reason |
 | `memory/global.md` | Lessons from all projects; copied in by the main harness |
@@ -139,7 +140,7 @@ Enforced by scripts in every AI:
   after `MAX_FIX_ROUNDS` findings on one criterion and makes the feature wait on you.
 - Learning: after a REJECT or a finding, `learn.sh` needs `--cause`. When one cause is recorded
   twice it proposes an automatic check in `memory/check-proposals.md`. Only the user approves it
-  (`learn.sh check approve`); `done` and `close --pr` then run it and refuse when it fails.
+  (`learn.sh check approve`, with `--global` for every project); `batch.sh close` prints the waiting ones. `done` and `close --pr` then run it and refuse when it fails.
 - One writer at a time: `feature.sh`, `learn.sh` and `catalog.sh` take a lock on the state.
 - Disagreements: `arbitrate` sends technical ones to the arbiter, every other kind to the user;
   `ruling` records a ruling only with evidence; `done` refuses while a dispute is open.

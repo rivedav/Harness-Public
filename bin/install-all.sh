@@ -33,11 +33,6 @@ done
 [ -n "$P" ] && [ -d "$P" ] || die "usage: install-all.sh <folder that contains projects> [--yes] [--only LIST] [--skip LIST]"
 P="$(abs_dir "$P")"
 
-in_list() { # <name> <comma list>
-  case ",$2," in *",$1,"*) return 0;; esac
-  return 1
-}
-
 BIN="$(dirname "${BASH_SOURCE[0]}")"
 DONE=""; LEFT=""
 for d in "$P"/*/; do

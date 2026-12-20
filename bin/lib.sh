@@ -276,6 +276,45 @@ active_in() {
   [ "$m" -lt "$lim" ] && echo "$m"
 }
 
+# busy_reason <project dir> -> REPLY: why sync-all leaves the project alone, or "" when it is idle. Read-only, and in
+# doubt it is busy: an upgrade replaces the scripts and rules that a running batch or feature works with.
+UNSAVED_UPGRADE="uncommitted changes in AGENTS.md or CLAUDE.md (an upgrade not committed yet?)"
+busy_reason() {
+  local h="$1/harness" m f
+  REPLY=""
+  is_ours "$1" || { REPLY="no harness found there"; return 0; }
+  m="$(active_in "$1")"; [ -z "$m" ] || { REPLY="an AI session used the harness $m minute(s) ago"; return 0; }
+  [ ! -e "$h/progress/.batch" ] || { REPLY="an open batch"; return 0; }
+  [ ! -e "$h/progress/integration.tsv" ] || { REPLY="an open integration branch"; return 0; }
+  [ -f "$h/features.json" ] || { REPLY="harness/features.json is missing"; return 0; }
+  ! tr -d '\r' < "$h/features.json" | grep -q '"status": *"in_progress"' || { REPLY="a feature in progress"; return 0; }
+  for f in "$h"/progress/parked_*; do [ ! -e "$f" ] || { REPLY="a parked feature (${f##*/parked_})"; return 0; }; done
+  m="$(GIT_OPTIONAL_LOCKS=0 git -C "$1" status --porcelain -- . ":(exclude)harness" 2>/dev/null)" || { REPLY="git cannot read it (an upgrade could not be undone)"; return 0; }
+  [ -n "$m" ] || return 0
+  REPLY="uncommitted changes outside harness/"
+  printf '%s\n' "$m" | grep -qvE '^.. "?(.*/)?(AGENTS|CLAUDE)\.md"?$' || REPLY="$UNSAVED_UPGRADE"
+  return 0
+}
+# in_list <name> <comma list>
+in_list() { case ",$2," in *",$1,"*) return 0;; esac; return 1; }
+
+# ---- 1.8.0: global checks ----
+GCHECKS="$PKG/harness/global-checks.tsv"      # cause TAB command TAB date: every project runs them
+PROMOTED_CHECKS="$BRAIN/promoted-checks.tsv"  # cause TAB approved at TAB project TAB command: every cause ever promoted (private)
+check_lines() { [ -f "$1" ] && tr -d '\r' < "$1" | awk -F '\t' '$1 !~ /^#/ && $1 != "" && $2 != ""' || true; }
+# check_private <cause and command> -> REPLY: what in it belongs to this computer or to one project. package/ is copied to
+# other main harnesses (install-main), also public ones, so such a command is never promoted.
+check_private() {
+  REPLY=""
+  if printf '%s' "$1" | grep -qE '(^|[^A-Za-z0-9_.])(/(home|Users|root|mnt|opt|srv|var|tmp|etc|data|private|Volumes|usr/local)/|/[A-Za-z]/[A-Za-z]|~/|[A-Za-z]:[\\/])'; then REPLY="an absolute path"; return 0; fi
+  REPLY="$(reg_list | CMD="$1" awk -F '\t' '
+    length($1) >= 4 { n = tolower($1); s = " " tolower(ENVIRON["CMD"]) " "
+      while ((i = index(s, n)) > 0) {
+        if (substr(s, i - 1, 1) !~ /[a-z0-9]/ && substr(s, i + length(n), 1) !~ /[a-z0-9]/) { print "the project name " $1; exit }
+        s = " " substr(s, i + length(n)) } }')"
+  [ -n "$REPLY" ]
+}
+
 # json_str <text> — a JSON string literal.
 json_str() {
   printf '"%s"' "$(printf '%s' "$1" | tr -d '\r' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' | tr -d '\000-\010\013\014\016-\037' | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }')"
