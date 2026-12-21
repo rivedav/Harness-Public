@@ -196,6 +196,9 @@ MAX_FIX_ROUNDS=2                         # final check: fix rounds per criterion
 PRE_REVIEW="yes"          # "yes": feature.sh review needs feature.sh ready (local checks, 0 AI tokens) on the same files
 PRE_REVIEW_COMMAND=""     # the mechanical checks ready runs before any reviewer wakes, e.g. "pnpm lint && pnpm typecheck"
 QUICK_TEST_COMMAND=""     # the fast tests feature.sh check runs while building; done and close --pr run TEST_COMMAND
+# Added in 1.8.1
+START_RUNGS=""            # "low=1 medium=2 high=4": starting rungs by position on MODEL_LADDER; "" = the 1.8.0 name rule
+LOW_STEPUP_AFTER=0        # failed runs after which a low-risk task started below the medium rung moves up one rung (0 = off)
 
 if [ -f "$HARNESS_DIR/config.sh" ]; then
   # A config.sh without these lines is an older project: it must not enter team mode or lose a review gate unasked.

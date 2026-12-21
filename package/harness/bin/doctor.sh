@@ -20,8 +20,8 @@ done
 msg="$(features_valid)" || problem "$msg"
 [ -n "$TEST_COMMAND" ] || warning "TEST_COMMAND is not set in harness/config.sh; no feature can be done"
 # Settings that the scripts read as numbers or fixed words (team mode).
-for v in PARALLEL AGENTS_AT_ONCE MIN_PARALLEL_FANOUT TESTS_AT_ONCE TEST_WAIT SERIAL_WAIT MAX_FIX_ROUNDS; do
-  eval "x=\${$v:-}"; lo=1; case "$v" in *_WAIT|MAX_FIX_ROUNDS) lo=0;; esac
+for v in PARALLEL AGENTS_AT_ONCE MIN_PARALLEL_FANOUT TESTS_AT_ONCE TEST_WAIT SERIAL_WAIT MAX_FIX_ROUNDS LOW_STEPUP_AFTER; do
+  eval "x=\${$v:-}"; lo=1; case "$v" in *_WAIT|MAX_FIX_ROUNDS|LOW_STEPUP_AFTER) lo=0;; esac
   case "$x" in ""|*[!0-9]*) problem "$v in harness/config.sh must be a whole number (it is '$x')";; *) [ "$x" -ge "$lo" ] || problem "$v in harness/config.sh must be at least $lo (it is $x)";; esac
 done
 if [ "$PARALLEL" -gt 1 ] 2>/dev/null && [ "$AGENTS_AT_ONCE" -le "$PARALLEL" ] 2>/dev/null; then
@@ -46,6 +46,10 @@ nr=0
 for r in $MODEL_LADDER; do
   nr=$(( nr + 1 )); m="${r%%:*}"; e=""; case "$r" in *:*) e="${r#*:}";; esac
   { model_ok "$m" && effort_ok "$e"; } || problem "MODEL_LADDER in harness/config.sh: rung '$r' is not model:effort (model sonnet, opus, haiku, fable, inherit or a claude-* id; effort low, medium, high, xhigh, max or empty)"
+done
+for w in ${START_RUNGS:-}; do
+  case "$w" in low=[0-9]*|medium=[0-9]*|high=[0-9]*) v="${w#*=}"; case "$v" in *[!0-9]*) v=0;; esac;; *) v=0;; esac
+  [ "$v" -ge 1 ] && [ "$v" -le "$nr" ] || problem "START_RUNGS in harness/config.sh: '$w' is not low=, medium= or high= a rung from 1 to $nr (the rungs of MODEL_LADDER)"
 done
 [ "$nr" -gt 0 ] || problem "MODEL_LADDER in harness/config.sh is empty (default: \"haiku:medium sonnet:medium sonnet:high opus:high opus:xhigh\")"
 set -f   # these settings hold patterns such as *.md: do not expand them here
@@ -211,5 +215,6 @@ np="$(bash "$HARNESS_DIR/bin/catalog.sh" pending 2>/dev/null | grep -c '^- R' ||
 [ "$np" -gt 0 ] && warning "$np global catalog requirement(s) not yet adopted or skipped here (bash harness/bin/catalog.sh pending)"
 
 echo
+token_tips   # 1.8.1: tips are not warnings: a wizard that runs doctor until it is clean is not held up by them
 echo "Doctor: $P problem(s), $W warning(s)."
 [ "$P" -eq 0 ]

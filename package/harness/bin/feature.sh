@@ -289,6 +289,19 @@ record_attempt() {
   n="$(attempts_since_start "$id")"
   reps="$(printf '%s\n%s\n' "$prev" "$sig" | grep -c "^$sig\$")"
   echo "Attempt $n of $MAX_ATTEMPTS for $id failed (exit $3)."
+  # 1.8.1: a low-risk task that START_RUNGS starts below the medium rung moves up one rung after
+  # LOW_STEPUP_AFTER failed attempts, whatever DECIDE says: the cheap start never costs a question.
+  if [ "${LOW_STEPUP_AFTER:-0}" -gt 0 ] && [ "$n" -ge "$LOW_STEPUP_AFTER" ] && [ "$n" -lt "$MAX_ATTEMPTS" ] \
+     && [ "$(effective_risk "$id")" = low ]; then
+    _start_rungs
+    if [ "$RG_LOW" -lt "$RG_WORK" ] && [ "$(rung_for "$id" implementer)" -lt "$RG_WORK" ]; then
+      score stepup "$id" "auto: low-risk start"; score resume "$id" "after step-up"
+      log_event feature_stepup "$id auto: low-risk start"
+      echo "STEP UP (low-risk start): the next implementer of $id runs one rung higher: $(model_line "$id" implementer)."
+      echo "Attempts start again."
+      return 0
+    fi
+  fi
   # DECIDE=advisor: a stuck feature first moves to a stronger model; the user only at the top rung.
   if { [ "$reps" -ge 3 ] || [ "$n" -ge "$MAX_ATTEMPTS" ]; } && [ "$DECIDE" = "advisor" ] \
      && [ "$(rung_for "$id" implementer)" -lt "$(ladder_size)" ]; then

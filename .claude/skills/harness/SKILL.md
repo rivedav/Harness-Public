@@ -101,7 +101,7 @@ at once; these screens turn it on in an older project, or tune it. Screens, one 
 
 | Screen | Ask | Choices (recommended first) | Sets |
 |---|---|---|---|
-| T1 · Version | Only if `install <P> --dry-run` plans changes: "Team mode works best with harness 1.8.0. Upgrade this project first?" | Upgrade first (Recommended) / Cancel | the upgrade path of Menu 1b, then back here |
+| T1 · Version | Only if `install <P> --dry-run` plans changes: "Team mode works best with harness 1.8.1. Upgrade this project first?" | Upgrade first (Recommended) / Cancel | the upgrade path of Menu 1b, then back here |
 | T2 · How many | "How many features may be built at the same time?" | 5 (Recommended) / 2 or 3 (a small or busy computer) / One at a time: turn team mode off / Back | `PARALLEL`; off is `PARALLEL=1`, then skip to T7 |
 | T3 · Tests | "Can several test runs go at the same time?" Look first: a test command that uses a shared database, fixed ports or one browser cannot | 3 at a time (Recommended when the tests share nothing) / One at a time (Recommended otherwise, or when unsure) / Back | `TESTS_AT_ONCE=3` or `1` |
 | T4 · Decisions | "Who decides technical questions while it works?" | The stronger AI (arbiter) decides; I am asked only about security, data, money, compliance, permissions, business rules or anything irreversible (Recommended) / Ask me every question | `DECIDE=advisor` or `user` |

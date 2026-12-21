@@ -47,6 +47,8 @@ Once, when all the low- and medium-risk tasks of the batch are built. Steps 1 to
 for each task, in the folder `bash harness/bin/feature.sh where <id>` prints for it. Then:
 
 - Instead of step 7, read the test result in each `impl_<id>.md` and run only the test files you doubt.
+- UI, layout and end-to-end specs: run only the scoped ones listed under `Checks run:`; the full suite runs
+  once per batch (after `feature.sh sync` before the last task, and before `close --pr`).
 - Look at what the tasks do to each other's tests: shared fixtures, test data, settings, order.
 - Write ONE report, `harness/progress/test-reviewer_<batch>.md` (for example `test-reviewer_B001.md`), with a
   line of its own `Covers: F001 F002` (every task you checked, no other). Each finding starts with its task's id. The

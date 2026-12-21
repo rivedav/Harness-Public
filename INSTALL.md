@@ -116,7 +116,7 @@ There is one main harness for all of them, and one independent `harness/` inside
 7. `bash bin/sync.sh` moves lessons: `--global` lessons and lessons recorded in two or more
    projects go up to `brain/lessons.md`; the brain's lessons and `brain/skills/` go down to
    every project. Run it after work sessions, or whenever the user asks. `bash bin/sync-all.sh` does
-   this and also upgrades every idle project (section "Upgrade to 1.8.0").
+   this and also upgrades every idle project (section "Upgrade to 1.8.1").
 
 ## D. Hooks (optional; Claude Code and Codex only)
 
@@ -158,6 +158,29 @@ If nothing is out of date it says "Nothing to change"; a second run after an upg
   are refreshed automatically. For old role files, ask the AI in the project: "Refresh the role
   files from the harness package, keeping our own steps".
 - Many projects at once: `bash bin/install-all.sh <folder>`, then `--yes` (section C).
+
+### Upgrade to 1.8.1 — what changes for a project
+
+- **Your settings stay as they are.** The upgrade adds no line to `config.sh`. Without the lines below a
+  project keeps the 1.8.0 rungs; a new project has them. To use them, add:
+
+      START_RUNGS="low=1 medium=2 high=4"   # where builders start on MODEL_LADDER, by position
+      LOW_STEPUP_AFTER=2                    # a low-risk task moves up one rung after 2 failed runs
+
+  Low-risk tasks (copy, styles, simple UI wiring) then start on the cheapest rung and step up by themselves
+  (also with `DECIDE="user"`); medium and high start where they did, and the checkers stay one rung above
+  medium. The rungs are read by position, so a ladder whose model names are not haiku or sonnet starts
+  high-risk work on the right rung too (the 1.8.0 name rule put it on rung 1).
+- **No scout for a pre-scoped feature.** A `harness/docs/specs/<id>.md` with the scout's `Touches:` and
+  `Questions:` lines (and `Risk:`; without it: medium) is read in place of a scout report.
+  `batch.sh plan --no-scout` also lets in obvious features with neither; the leader writes their fences and
+  `batch.sh check` refuses any that collide.
+- **Scoped UI and e2e checks.** The implementer and the reviewers run only the specs of the routes and
+  components a feature changed; the full suite runs once per batch (after `feature.sh sync` before the last
+  task, and at `batch.sh final` / `close --pr`). The role files come with the upgrade.
+- **Tips, not warnings.** `doctor.sh` (and the session start in team mode) prints a `TIP` line when
+  `PRE_REVIEW_COMMAND`, `QUICK_TEST_COMMAND` or, with a lockfile, `WORKTREE_SETUP` is empty. A tip never
+  counts as a warning.
 
 ### Upgrade to 1.8.0 — what changes for a project
 

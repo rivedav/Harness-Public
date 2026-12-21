@@ -1,6 +1,6 @@
 # Harness design documents
 
-**What is built: Harness 1.8.0.** Start with these:
+**What is built: Harness 1.8.1.** Start with these:
 
 | File | Contents |
 |---|---|
@@ -13,7 +13,7 @@
 In 1.8.0:
 
 - **Global checks:** a check you approve for every project (`learn.sh check approve --global`) reaches the others
-  with `sync-all`; it costs no AI tokens (`INSTALL.md`, "Upgrade to 1.8.0").
+  with `sync-all`; it costs no AI tokens (`INSTALL.md`, "Upgrade to 1.8.1").
 - **`sync-all`:** sync, then upgrade every idle project; busy ones are only read.
 - **Proposals at close:** `batch.sh close` prints the checks that wait for your Global, Project or Dismiss.
 - **The integration branch is kept** while unfinished work started from it (`close --pr`, `batch.sh cleanup`).
@@ -38,7 +38,7 @@ In 1.7.0:
 
 **Status: design draft, 2026-12-11.** Nothing described from here on has been built. No command in these documents has been executed, and no statement about an AI coding agent's behaviour has been tested against that agent; such statements are claims from the tools' documentation as read on that date.
 
-> **Read `LEAN-DESIGN.md` first.** It describes the harness that was actually built (version 1.8.0, in the folder above this one): a small, shell-only, AGENTS.md-first design. Everything below this note describes an earlier, larger design that was **not** built and is kept only as background.
+> **Read `LEAN-DESIGN.md` first.** It describes the harness that was actually built (version 1.8.1, in the folder above this one): a small, shell-only, AGENTS.md-first design. Everything below this note describes an earlier, larger design that was **not** built and is kept only as background.
 
 ## What this is
 

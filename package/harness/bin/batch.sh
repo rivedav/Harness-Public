@@ -2,7 +2,8 @@
 # harness/bin/batch.sh — team mode (PARALLEL above 1): run features side by side without collisions.
 #   batch.sh                  what is open, parked and ready, and the next step
 #   batch.sh scouts [id ...]  ready features that need a scout report, with the scout's model
-#   batch.sh plan             write harness/progress/batch.md from the scout reports (a fixed rule)
+#   batch.sh plan [--no-scout] write harness/progress/batch.md from the scout reports or pre-scoped specs
+#                             (--no-scout: features with neither join too; the leader writes their fences)
 #   batch.sh check            refuse the plan unless every collision rule holds; then record it
 #   batch.sh review           who reviews what in the open batch, and the joint test run
 #   batch.sh docs             everything the documenter reads: the open batch and the closed ones still due
@@ -82,7 +83,7 @@ _ready() { # pending, not waiting on the user, dependencies done (list order)
   done
   REPLY="${out# }"
 }
-has_scout() { [ -f "$HARNESS_DIR/progress/scout_$1.md" ]; }
+has_scout() { _scout_file "$1"; }   # a scout report, or (1.8.1) a pre-scoped spec
 # scores.tsv, read once: each feature's last docs record, roles record and verdict since its start.
 _recs_load() {
   RECS="$NL"; [ -f "$SCORES" ] || return 0
@@ -263,12 +264,16 @@ case "$cmd" in
     _batch_rec; [ -n "$BREC_ID" ] && die "batch $BREC_ID is open. Finish its tasks and close it first: bash harness/bin/batch.sh close"
     _running; [ -z "$REPLY" ] || die "$REPLY is in progress. A batch starts when nothing else runs: finish it first."
     old=""; if [ -f "$BATCH" ]; then _batch_id; old="$REPLY"; mv "$BATCH" "$BATCH.bak"; fi
+    noscout="no"; unscouted=""; case "$*" in "") ;; --no-scout) noscout="yes";; *) die "usage: batch.sh plan [--no-scout]";; esac
     taken=""; highs=""; later=""
     for i in $FIDS; do
       _st "$i"; [ "$REPLY" = pending ] || continue
       if question_open "$i"; then later="$later- $i — waits on the user$NL"; continue; fi
       _deps_open "$i"; if [ -n "$REPLY" ]; then later="$later- $i — comes after $REPLY$NL"; continue; fi
-      has_scout "$i" || { later="$later- $i — no scout report (bash harness/bin/batch.sh scouts)$NL"; continue; }
+      if ! has_scout "$i"; then
+        [ "$noscout" = "yes" ] || { later="$later- $i — no scout report (bash harness/bin/batch.sh scouts, a pre-scoped spec, or plan --no-scout)$NL"; continue; }
+        unscouted="$unscouted $i"
+      fi
       _scout_questions "$i"; if [ -n "$REPLY" ]; then later="$later- $i — the scout has questions: $REPLY$NL"; continue; fi
       _eff_risk "$i"; eval "RK_$i=\$REPLY"
       if [ "$REPLY" = high ]; then highs="$highs $i"; continue; fi
@@ -334,7 +339,10 @@ case "$cmd" in
           y="$shw"; while [ -n "$y" ]; do z="${y%%"$NL"*}"; y="${y#*"$NL"}"; overlaps "$z" "$d" && mine="no"; done
           if [ "$mine" = "yes" ]; then own="$own$d$NL"; else case " $left " in *" $d "*) ;; *) left="${left:+$left }$d";; esac; fi
         done
-        printf '\n## %s — %s\nRisk: %s\nFence:\n' "$i" "$REPLY" "$rk"
+        printf '\n## %s — %s\nRisk: %s\n' "$i" "$REPLY" "$rk"
+        if in_list "$i" "$unscouted"; then printf 'Scout: skipped (plan --no-scout): the leader writes the whole fence\n'
+        elif [ ! -f "$HARNESS_DIR/progress/scout_$i.md" ]; then printf 'Scout: none needed (pre-scoped spec harness/docs/specs/%s.md)\n' "$i"; fi
+        printf 'Fence:\n'
         { _scout "$i" Touches list; printf '%s' "$REPLY"; branch_files "$i"; printf '%s' "$own"; } | LC_ALL=C sort -u | sed 's/^/- /'
         _scout "$i" Shared list; sh="${REPLY%"$NL"}"; sh="${sh//"$NL"/ }"   # inline words or a "- x" list
         printf 'Shared: %s\n' "$sh"
@@ -381,8 +389,9 @@ case "$cmd" in
             continue
           fi;;
       esac
-      has_scout "$i" || prob "$i has no scout report (harness/progress/scout_$i.md)"
-      if has_scout "$i"; then   # a risk that does not read as low, medium or high is not guessed
+      _md_get "$BATCH" "$i" Scout field; skipped="$REPLY"
+      has_scout "$i" || [ -n "$skipped" ] || prob "$i has no scout report (harness/progress/scout_$i.md) and no pre-scoped spec (harness/docs/specs/$i.md with Touches: and Questions:)"
+      if [ -f "$HARNESS_DIR/progress/scout_$i.md" ]; then   # a risk that does not read as low, medium or high is not guessed (a spec without one: medium)
         _scout "$i" Risk field; rv="$REPLY"; _risk_rank "$rv"
         [ "$REPLY" -gt 0 ] || prob "$i: its scout report needs a Risk: line of low, medium or high${rv:+ (it says \"$rv\")}"
       fi

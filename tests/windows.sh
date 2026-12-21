@@ -42,6 +42,8 @@ OUT="$(cat "$M/brain/INDEX.md")"; has "the project index has the project's row" 
 step "2. A CRLF config.sh"
 C="$P/harness/config.sh"; sed 's/$/\r/' "$C" > "$SCR/crlf" && cp "$SCR/crlf" "$C"
 bash "$P/harness/bin/status.sh" --json > "$SCR/status.json" 2>&1; eq "status --json with a CRLF config" "$?" "0"
+OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; has "1.8.1: doctor with a CRLF config shows the tips" "TIP      set PRE_REVIEW_COMMAND"
+eq "1.8.1: START_RUNGS reads cleanly from a CRLF config" "$(printf '%s\n' "$OUT" | grep -c "START_RUNGS in harness")" "0"
 
 step "3. PowerShell reads status --json"
 OUT="$(powershell.exe -NoProfile -Command "\$j = Get-Content -Raw -LiteralPath '$(cygpath -w "$SCR/status.json")' | ConvertFrom-Json; Write-Output (\$j.path + '|' + \$j.harness_version + '|' + \$j.team.review_granularity + '|' + \$j.team.tests_at_once)" 2>&1 | tr -d '\r')"
