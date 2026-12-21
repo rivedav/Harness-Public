@@ -161,6 +161,7 @@ if [ "$PARALLEL" -gt 1 ]; then
   _batch_rec
   if [ -n "$BREC_ID" ]; then _batch_tasks; echo "Open batch $BREC_ID: $REPLY (harness/progress/batch.md)"
   elif [ -f "$HARNESS_DIR/progress/batch.md" ]; then echo "Draft batch plan (not checked yet): harness/progress/batch.md"; fi
+  token_tips
 fi
 for pf in "$HARNESS_DIR"/progress/parked_F*; do
   [ -f "$pf" ] || continue; pid="${pf##*/parked_}"

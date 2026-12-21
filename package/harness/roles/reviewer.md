@@ -27,7 +27,9 @@ access: read-only
    approved checks); open only the code you need to judge. Then read `harness/progress/impl_<id>.md`.
 3. Run the tests yourself: `bash harness/bin/feature.sh test <id>` (in the feature's folder; in team mode
    it waits for a test slot; it is never counted as an attempt). A command that uses a name in `SERIAL_RESOURCES` goes through
-   `bash harness/bin/feature.sh serial <id> <resource> -- <command>`.
+   `bash harness/bin/feature.sh serial <id> <resource> -- <command>`. In a batch, UI, layout and end-to-end checks:
+   re-run only the scoped specs listed under `Checks run:` in `impl_<id>.md`, not the whole suite
+   (the full suite runs once per batch, at `feature.sh sync` before the last task and at `close --pr`).
 4. Check every criterion of the feature in `harness/features.json` against the code and tests.
    Check the documents it affects were updated and match the code (architecture, infrastructure,
    design, domain, specs). Missing or wrong documents are a REJECT, except in a batch: a document

@@ -6,3 +6,11 @@ implementer starts, keep it short, and name it in the docs record:
 
 Suggested sections: Goal, Requirements (the criteria), Design (approach, data, screens, API),
 Out of scope, Open questions, Doc impact.
+
+**Pre-scoped (team mode, 1.8.1):** a spec that also holds the scout's lines needs no scout, which
+saves one agent round. `batch.sh plan` reads them from the spec; `batch.sh check` still checks the fence.
+
+    Risk: low — copy and styles only        (no Risk line: medium)
+    Touches:
+    - src/pages/pricing.tsx
+    Questions: none

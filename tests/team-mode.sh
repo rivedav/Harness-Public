@@ -38,7 +38,7 @@ printf '# Global lessons\n\n' > "$M/brain/lessons.md"
 
 # mkproj <name> — a git project with one passing test, the harness installed and committed.
 #   The test passes while fail.flag is absent; tests can create it to make the tests fail.
-#   config.sh gets PARALLEL=1, TESTS_AT_ONCE=1 and the strict review and documentation modes appended, the
+#   config.sh gets PARALLEL=1, TESTS_AT_ONCE=1, the strict review and documentation modes and the 1.8.0 rungs appended, the
 #   starting point of most sections (32 to 35 turn the lean modes on, 36 to 38 the final check);
 #   RAWCFG=1 keeps it as installed. More arguments go to install.sh (--profile NAME).
 mkproj() {
@@ -48,7 +48,7 @@ mkproj() {
   printf '#!/usr/bin/env bash\n[ ! -f slow.flag ] || sleep 4\n[ ! -f fail.flag ] || { echo "a test fails:"; cat fail.flag; exit 1; }\necho ok\n' > "$p/test.sh"
   ( cd "$p" && git init -q -b main && git config core.autocrlf false && git add -A && git commit -q -m init ) || return 1
   bash "${MKM:-$M}/bin/install.sh" "$p" --test-cmd "bash test.sh" "$@" --yes >/dev/null 2>&1 || { echo "install failed in $p" >&2; return 1; }
-  [ -n "${RAWCFG:-}" ] || printf '%s\n' PARALLEL=1 TESTS_AT_ONCE=1 'SECURITY_REVIEW_MODE="every_task"' 'REVIEW_GRANULARITY="per_task"' 'DOC_PASS_MODE="per_batch"' 'PRE_REVIEW="no"' >> "$p/harness/config.sh"
+  [ -n "${RAWCFG:-}" ] || printf '%s\n' PARALLEL=1 TESTS_AT_ONCE=1 'SECURITY_REVIEW_MODE="every_task"' 'REVIEW_GRANULARITY="per_task"' 'DOC_PASS_MODE="per_batch"' 'PRE_REVIEW="no"' 'START_RUNGS=""' LOW_STEPUP_AFTER=0 >> "$p/harness/config.sh"
   ( cd "$p" && git add -A && git commit -q -m "harness" ) || return 1
   echo "$p"
 }
@@ -2849,6 +2849,95 @@ ok "--only" HM sync-all --only asker; hasnt "leaves the rest out" "- batchy: an 
 no "an unknown option" HM sync-all --nope
 OUT="$(bash "$SCR/idle/harness/init.sh" 2>&1)"; hasnt "init.sh is quiet after the upgrade" "GLOBAL CHECKS DIFFER"
 unset HX_REGISTER_TEMP
+fi
+
+if want 56; then
+echo "== 56. 1.8.1: starting rungs by position, the low-risk step-up, pre-scoped specs, --no-scout, tips =="
+P="$(RAWCFG=1 mkproj "rungs181")" || exit 1
+L() { bash -c ". \"$P/harness/bin/lib.sh\"; $1"; }; T() { bash -c ". \"$P/harness/bin/lib.sh\"; . \"$P/harness/bin/teamlib.sh\"; $1"; }
+eq "a new config.sh has the 1.8.1 settings" "$(L 'echo "$START_RUNGS|$LOW_STEPUP_AFTER"')" "low=1 medium=2 high=4|2"
+cfgc "$P" PARALLEL=1 'PRE_REVIEW="no"'
+for t in Low Medium High; do F add "$t" >/dev/null; done
+F risk F001 low "copy only" >/dev/null; F risk F003 high "the login" >/dev/null
+s56() { eq "$1 $2${4:+ ($4)}" "$(F model "$1" "$2" 2>&1 | sed 's/ (.*$//')" "$3"; }
+s56 F001 implementer "model=haiku effort=medium rung=1/5" "low starts on rung 1"
+s56 F002 implementer "model=sonnet effort=medium rung=2/5" "medium unchanged"
+s56 F003 implementer "model=opus effort=high rung=4/5" "high unchanged"
+s56 F001 reviewer "model=sonnet effort=high rung=3/5" "the checker stays one above medium"
+# Any tool's ladder: the rungs are read by position, not by model name.
+cfg "$P" 'MODEL_LADDER="fable:low fable:medium opus:high opus:xhigh"' 'START_RUNGS="low=1 medium=2 high=3"'
+s56 F001 implementer "model=fable effort=low rung=1/4" "positions"; s56 F002 implementer "model=fable effort=medium rung=2/4" "positions"
+s56 F003 implementer "model=opus effort=high rung=3/4" "positions"
+cfg "$P" 'START_RUNGS=""'
+cfg "$P" 'START_RUNGS="low=1 medium=2 high=9"'
+s56 F003 implementer "model=opus effort=xhigh rung=4/4" "clamped to the top"
+no "doctor: a START_RUNGS rung past the ladder is a problem" bash "$P/harness/bin/doctor.sh"; has "names START_RUNGS" "START_RUNGS in harness/config.sh: 'high=9'"
+cfg "$P" 'MODEL_LADDER="haiku:medium sonnet:medium sonnet:high opus:high opus:xhigh"' 'START_RUNGS="low=1 medium=2 high=4"'
+# A ladder with no haiku or sonnet name and no START_RUNGS: positions, not rung 1 for everything.
+cfg "$P" 'MODEL_LADDER="fable:low fable:medium opus:high opus:xhigh"' 'START_RUNGS=""'
+s56 F003 implementer "model=opus effort=xhigh rung=4/4" "no names to go by: high on rung 4"; s56 F002 implementer "model=fable effort=medium rung=2/4" "and medium on 2"
+cfg "$P" 'MODEL_LADDER="haiku:medium sonnet:medium sonnet:high opus:high opus:xhigh"' 'START_RUNGS="low=1 medium=2 high=4"' 'LOW_STEPUP_AFTER=x'
+no "doctor: LOW_STEPUP_AFTER is a number" bash "$P/harness/bin/doctor.sh"; has "names it" "LOW_STEPUP_AFTER in harness/config.sh must be a whole number"
+cfg "$P" 'LOW_STEPUP_AFTER=2'
+# The low-risk start steps up by itself after LOW_STEPUP_AFTER failures, also with DECIDE="user".
+( cd "$P" && git add -A && git commit -q -m cfg )
+ok "start F001" F start F001
+echo one > "$P/fail.flag"; no "low fail 1" F check F001; hasnt "no step-up after one" "STEP UP"
+echo two > "$P/fail.flag"; no "low fail 2" F check F001; has "steps up by itself" "STEP UP (low-risk start)"
+eq "no question" "$([ -f "$P/harness/progress/question_F001.md" ] && echo open || echo none)" "none"
+eq "attempts start again" "$(L 'attempts_since_start F001')" "0"
+s56 F001 implementer "model=sonnet effort=medium rung=2/5" "one rung up"
+echo three > "$P/fail.flag"; no "low fail 3" F check F001
+echo four > "$P/fail.flag"; no "low fail 4" F check F001; hasnt "once at the medium rung, no more" "STEP UP"
+rm -f "$P/fail.flag"; ok "green" F check F001
+F rollback F001 "fixture" >/dev/null; bash "$P/harness/bin/learn.sh" "fixture lesson for 56" >/dev/null
+cfg "$P" 'LOW_STEPUP_AFTER=0'; ok "start F001 again" F start F001
+echo a > "$P/fail.flag"; no "off: fail 1" F check F001; echo b > "$P/fail.flag"; no "off: fail 2" F check F001
+hasnt "LOW_STEPUP_AFTER=0 turns it off" "STEP UP"
+rm -f "$P/fail.flag"; F rollback F001 "fixture" >/dev/null; bash "$P/harness/bin/learn.sh" "fixture lesson two for 56" >/dev/null
+# Tips: never warnings.
+cfg "$P" 'PRE_REVIEW_COMMAND=""' 'QUICK_TEST_COMMAND=""'
+OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; has "doctor tips PRE_REVIEW_COMMAND" "TIP      set PRE_REVIEW_COMMAND"; has "and QUICK_TEST_COMMAND" "TIP      set QUICK_TEST_COMMAND"
+w1="$(printf '%s\n' "$OUT" | sed -n 's/^Doctor: .* \([0-9]*\) warning(s)\.$/\1/p')"
+cfg "$P" 'PRE_REVIEW_COMMAND="true"' 'QUICK_TEST_COMMAND="bash test.sh"'
+OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; hasnt "no tip once set" "TIP "
+eq "a tip is not a warning" "$(printf '%s\n' "$OUT" | sed -n 's/^Doctor: .* \([0-9]*\) warning(s)\.$/\1/p')" "$w1"
+OUT="$(bash "$P/harness/init.sh" 2>&1)"; hasnt "init: no tip in solo mode" "TIP "
+cfg "$P" 'PRE_REVIEW_COMMAND=""' 'PARALLEL=3'; : > "$P/pnpm-lock.yaml"
+OUT="$(bash "$P/harness/init.sh" 2>&1)"; has "init tips in team mode" "TIP      set PRE_REVIEW_COMMAND"
+has "a lockfile and no WORKTREE_SETUP" 'WORKTREE_SETUP="pnpm install --frozen-lockfile --prefer-offline"'
+rm -f "$P/pnpm-lock.yaml"; cfg "$P" 'PRE_REVIEW_COMMAND="true"'
+( cd "$P" && git add -A && git commit -q -m cfg3 )
+# Pre-scoped specs and --no-scout.
+F add "Fourth" >/dev/null; F add "Fifth" >/dev/null
+mkdir -p "$P/harness/docs/specs"
+printf '# F004\nGoal: a Lego page.\n\nRisk: low — copy\nTouches:\n- src/a.txt\nQuestions: none\n' > "$P/harness/docs/specs/F004.md"
+printf '# F005\nTouches:\n- src/c.txt\n' > "$P/harness/docs/specs/F005.md"
+printf 'Risk: low\nTouches:\n- src/b.txt\nQuestions: none\n' > "$P/harness/progress/scout_F002.md"
+for i in F001 F003; do printf 'Risk: low\nTouches:\n- src/c.txt\nQuestions: none\n' > "$P/harness/progress/scout_$i.md"; done
+OUT="$(B scouts 2>&1)"; hasnt "scouts: a pre-scoped spec needs none" "F004"; has "scouts: a spec without Questions still does" "F005"
+eq "the spec gives the risk" "$(T 'effective_risk F004')" "low"
+ok "plan" B plan; OUT="$(cat "$P/harness/progress/batch.md")"
+has "the spec's feature is planned" "## F004"; has "and says why it has no scout" "Scout: none needed (pre-scoped spec harness/docs/specs/F004.md)"
+has "its fence comes from the spec" "- src/a.txt"; hasnt "F005 waits" "## F005"
+no "plan takes only --no-scout" B plan --bogus
+rm -f "$P/harness/progress/scout_F001.md" "$P/harness/progress/scout_F003.md"; F risk F003 low "now low" >/dev/null
+ok "plan --no-scout" B plan --no-scout; OUT="$(cat "$P/harness/progress/batch.md")"
+has "--no-scout lets it in" "Scout: skipped (plan --no-scout)"
+sed -i 's/^(TODO: the leader writes.*$/Change the one file./' "$P/harness/progress/batch.md"
+no "check: the leader must write the fence" B check; has "names the empty fence" "has no fence"
+fence56() { awk -v id="$1" -v f="$2" '{ print } /^## / { s = ($2 == id) } s && /^Fence:$/ { print "- " f }' "$P/harness/progress/batch.md" > "$SCR/b56" && cp "$SCR/b56" "$P/harness/progress/batch.md"; }
+for i in F001 F003 F005; do grep -q "^## $i " "$P/harness/progress/batch.md" && fence56 "$i" src/a.txt; done
+no "check: a written fence that collides is refused" B check
+for i in F001 F003 F005; do sed -i "/^## $i /,/^Brief:/{/^- src\/a.txt$/d}" "$P/harness/progress/batch.md"; done
+n=0; for i in F001 F003 F005; do grep -q "^## $i " "$P/harness/progress/batch.md" || continue; n=$((n + 1)); fence56 "$i" "src/new$n.txt"; done
+ok "check passes with the leader's fences" B check
+# A spec without a Risk line, and a leader-written fence, still reach HIGH_RISK.
+printf '# F006\nTouches:\n- src/auth/login.txt\nQuestions: none\n' > "$P/harness/docs/specs/F006.md"
+F add "Sixth" >/dev/null; cfg "$P" 'HIGH_RISK="src/auth/"'
+eq "a spec without Risk: reaching HIGH_RISK is high" "$(T 'effective_risk F006')" "high"
+printf '# F007\nTouches:\n- src/d.txt\nQuestions: none\n' > "$P/harness/docs/specs/F007.md"
+eq "a spec without Risk: is medium" "$(T 'effective_risk F007')" "medium"
 fi
 
 if want 31; then

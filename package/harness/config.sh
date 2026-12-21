@@ -53,8 +53,8 @@ HIGH_RISK=""             # paths that make a task high risk (a stronger model; o
                          # it), e.g. "src/auth/ */billing/* *.sql". An entry that starts with a wildcard matches
                          # any letter case; "*/auth/*" does not reach an auth/ folder at the root: list that too
 MODEL_LADDER="haiku:medium sonnet:medium sonnet:high opus:high opus:xhigh"   # model:effort rungs, cheapest first.
-                         # To override, write your own rungs: builders start at the first rung that is not haiku,
-                         # high-risk work at the first that is not haiku or sonnet, checkers one above the builders.
+                         # To override, write your own rungs. Where builders start: START_RUNGS (by position,
+                         # below); without it, builders skip haiku and high-risk work skips sonnet too; checkers one above.
                          # e.g. "sonnet:medium sonnet:high opus:high". Then run: bash harness/bin/role.sh subagent --all
 DECIDE="user"            # "advisor" = technical questions go to the arbiter, and a task at its attempt limit
                          # moves up a model rung before it waits on you; only security, data, money,
@@ -96,3 +96,11 @@ PRE_REVIEW="yes"         # a reviewer is woken only after the harness ran the me
 PRE_REVIEW_COMMAND=""    # lint, typecheck and other static checks, e.g. "pnpm lint && pnpm typecheck"
 QUICK_TEST_COMMAND=""    # optional fast tests for feature.sh check while building, e.g. "pnpm vitest related $HX_CHANGED"
                          # ($HX_CHANGED: the changed files). done and close --pr always run the full TEST_COMMAND.
+
+# Added in 1.8.1. An older config.sh without these lines keeps the old behaviour (START_RUNGS="", LOW_STEPUP_AFTER=0).
+START_RUNGS="low=1 medium=2 high=4"  # where builders start on MODEL_LADDER, by position (1 = cheapest), so any AI
+                         # tool's ladder works whatever its models are called. Low risk (copy, styles, simple UI
+                         # wiring) starts on the cheapest rung; checkers stay one rung above medium. "" = the
+                         # 1.8.0 rule by model name (builders skip haiku, high risk skips sonnet too).
+LOW_STEPUP_AFTER=2       # a low-risk task started below the medium rung moves up one rung after this many failed
+                         # test runs, whatever DECIDE says (0 = off: it waits on you at MAX_ATTEMPTS as before)

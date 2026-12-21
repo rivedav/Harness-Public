@@ -142,7 +142,17 @@ _md_get() {
   REPLY="$out"
 }
 scout_file() { echo "$HARNESS_DIR/progress/scout_$1.md"; }
-_scout() { _md_get "$HARNESS_DIR/progress/scout_$1.md" "" "$2" "$3"; }
+# _scout_file <id> -> REPLY: the scout's report; with none, 1.8.1: the feature's spec (harness/docs/specs/<id>.md)
+# when it is pre-scoped, that is it has a Touches list and a Questions line. Returns 1 when neither is there.
+_scout_file() {
+  local s="$HARNESS_DIR/docs/specs/$1.md"
+  REPLY="$HARNESS_DIR/progress/scout_$1.md"; [ -f "$REPLY" ] && return 0
+  [ -f "$s" ] || return 1
+  _md_get "$s" "" Touches list; [ -n "$REPLY" ] || { REPLY="$HARNESS_DIR/progress/scout_$1.md"; return 1; }
+  grep -q '^[*_ -]*Questions:' "$s" 2>/dev/null || { REPLY="$HARNESS_DIR/progress/scout_$1.md"; return 1; }
+  REPLY="$s"
+}
+_scout() { _scout_file "$1"; _md_get "$REPLY" "" "$2" "$3"; }
 scout_field() { _scout "$1" "$2" field; [ -n "$REPLY" ] && printf '%s\n' "$REPLY"; return 0; }
 scout_list() { _scout "$1" "$2" list; printf '%s' "$REPLY"; }
 _scout_questions() { # <id> -> REPLY: the scout's open questions ("" when it has none)
@@ -220,6 +230,7 @@ is_serial() { _in_words "$1" "$SERIAL_RESOURCES"; }
 _claims() {
   local id="$1" mode="$2" v sh x e ws items="" out="" sf="$HARNESS_DIR/progress/scout_$1.md"
   if _safe_id "$id"; then eval "v=\${_cl_${mode}_$id+set}"; [ "$v" = set ] && { eval "REPLY=\$_cl_${mode}_$id"; return 0; }; fi
+  _scout_file "$id"; sf="$REPLY"
   if [ "$mode" = plan ]; then _md_get "$BATCH" "$id" Fence list; else _md_get "$sf" "" Touches list; fi
   items="$REPLY"; sh=""
   [ "$mode" = plan ] && { _md_get "$BATCH" "$id" Shared list; sh="$REPLY"; }   # inline words or a "- x" list
@@ -453,7 +464,7 @@ _ladder() { # [n] -> REPLY: the number of rungs; with n, LAD_MODEL and LAD_EFFOR
   case "$last" in *:*) LAD_MODEL="${last%%:*}"; LAD_EFFORT="${last#*:}";; *) LAD_MODEL="$last"; LAD_EFFORT="";; esac
 }
 model_rung() { local i=0 r; for r in $MODEL_LADDER; do i=$(( i + 1 )); [ "${r%%:*}" = "$1" ] && { echo "$i"; return; }; done; echo 0; }
-_start_rungs() { # RG_WORK: the first rung that is not haiku (none: 1); RG_STRONG: the first that is not haiku,
+_start_rungs() { # RG_LOW: START_RUNGS low (unset: RG_WORK); RG_WORK: the first rung that is not haiku (none: 1); RG_STRONG: the first that is not haiku,
   # sonnet or inherit (none: the top); RG_CHECK: one above RG_WORK, at most RG_STRONG
   local r i=0; RG_WORK=0; RG_STRONG=0
   for r in $MODEL_LADDER; do
@@ -462,6 +473,20 @@ _start_rungs() { # RG_WORK: the first rung that is not haiku (none: 1); RG_STRON
     case "$r" in *sonnet*|inherit) continue;; esac; [ "$RG_STRONG" -eq 0 ] && RG_STRONG=$i
   done
   [ "$RG_WORK" -eq 0 ] && RG_WORK=1; [ "$RG_STRONG" -eq 0 ] && RG_STRONG=$i
+  RG_LOW=$RG_WORK
+  # 1.8.1: START_RUNGS="low=1 medium=2 high=4" names the starting rungs by position, whatever the models
+  # are called. Unset (an older config.sh): the name rule above, and low risk starts with medium.
+  local w k v sr="${START_RUNGS:-}"
+  # A ladder with no haiku, sonnet or inherit rung gives the name rule nothing to go by: use positions.
+  [ -z "$sr" ] && case " $MODEL_LADDER " in *haiku*|*sonnet*|*inherit*) ;; *) sr="medium=2 high=4";; esac
+  if [ -n "$sr" ]; then
+    for w in $sr; do
+      k="${w%%=*}"; v="${w#*=}"; case "$v" in ''|*[!0-9]*) continue;; esac
+      [ "$v" -lt 1 ] && v=1; [ "$v" -gt "$i" ] && v=$i
+      case "$k" in low) RG_LOW=$v;; medium) RG_WORK=$v;; high) RG_STRONG=$v;; esac
+    done
+    [ "$RG_WORK" -lt "$RG_LOW" ] && RG_WORK=$RG_LOW; [ "$RG_STRONG" -lt "$RG_WORK" ] && RG_STRONG=$RG_WORK
+  fi
   RG_CHECK=$(( RG_WORK + 1 )); [ "$RG_CHECK" -gt "$RG_STRONG" ] && RG_CHECK=$RG_STRONG; [ "$RG_CHECK" -lt "$RG_WORK" ] && RG_CHECK=$RG_WORK
   return 0
 }
@@ -475,7 +500,7 @@ _rung() {
        [ -n "$m" ] && [ -f "$HARNESS_DIR/progress/documenter_$m.md" ] && n=2;;
     *)
       _eff_risk "$1"; risk="$REPLY"; _score_of "$1"
-      n=$RG_WORK; [ "$risk" = high ] && n=$RG_STRONG
+      n=$RG_WORK; [ "$risk" = high ] && n=$RG_STRONG; [ "$risk" = low ] && n=$RG_LOW
       n=$(( n + SC_STEPS ))   # the implementer's rung; the checkers follow it
       case "$2" in
         implementer) ;;
@@ -813,5 +838,21 @@ lessons_for() {
   done <<< "$(lesson_lines "$LESSONS"; lesson_lines "$GLOBAL")"
   x="$first$second"
   while [ -n "$x" ] && [ "$n" -lt 5 ]; do printf '%s\n' "${x%%"$NL"*}"; x="${x#*"$NL"}"; n=$(( n + 1 )); done
+  return 0
+}
+
+# ---- 1.8.1: settings that save AI tokens and test time, printed as one-line tips (never a warning) ----
+token_tips() {
+  local f s=""
+  [ -n "$TEST_COMMAND" ] || return 0
+  [ -n "$PRE_REVIEW_COMMAND" ] || echo "TIP      set PRE_REVIEW_COMMAND in harness/config.sh (e.g. \"npm run lint && npx tsc --noEmit\"): feature.sh ready runs it before any reviewer wakes, at 0 AI tokens, so no review round is spent on what a linter finds"
+  [ -n "${START_RUNGS:-}" ] || echo "TIP      set START_RUNGS=\"low=1 medium=2 high=4\" and LOW_STEPUP_AFTER=2 in harness/config.sh: low-risk tasks (copy, styles, simple UI wiring) then start on the cheapest rung of MODEL_LADDER and step up by themselves when they fail"
+  [ -n "$QUICK_TEST_COMMAND" ] || echo "TIP      set QUICK_TEST_COMMAND in harness/config.sh (e.g. \"npx vitest related \$HX_CHANGED --run\"): feature.sh check then runs only the tests of the changed files while building; done still runs the full TEST_COMMAND"
+  if [ "${PARALLEL:-1}" -gt 1 ] && [ -z "$WORKTREE_SETUP" ]; then
+    for f in pnpm-lock.yaml:"pnpm install --frozen-lockfile --prefer-offline" package-lock.json:"npm ci --prefer-offline" yarn.lock:"yarn install --frozen-lockfile" bun.lock:"bun install --frozen-lockfile" bun.lockb:"bun install --frozen-lockfile"; do
+      [ -f "$PROJECT_DIR/${f%%:*}" ] && { s="${f#*:}"; break; }
+    done
+    [ -z "$s" ] || echo "TIP      set WORKTREE_SETUP=\"$s\" in harness/config.sh: each feature's worktree then has its dependencies before the first test run, instead of failing runs that cost attempts"
+  fi
   return 0
 }

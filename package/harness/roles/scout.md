@@ -9,7 +9,7 @@ access: read-only
 | | |
 |---|---|
 | **Purpose** | Tell the leader, before anything is built, what one feature will touch and how risky it is, so that features that cannot collide are built at the same time. |
-| **Used when** | Team mode (`PARALLEL` above 1): each ready feature that `bash harness/bin/batch.sh scouts` lists. |
+| **Used when** | Team mode (`PARALLEL` above 1): each ready feature that `bash harness/bin/batch.sh scouts` lists. The leader may give one scout up to 4 small, low-risk features: write one report per feature. A spec that already holds the lines of the form below (`Risk:`, `Touches:`, `Questions:`) needs no scout. |
 | **Receives** | The feature id, title and criteria (`harness/features.json`); `harness/docs/specs/<id>.md` if there is one; `harness/docs/index.md` and the documents it points to; `SHARED_FILES`, `SERIAL_RESOURCES` and `HIGH_RISK` from `harness/config.sh`. |
 | **Produces** | `harness/progress/scout_<id>.md` in the form below, and nothing else. |
 | **May** | Read anything in the project except real `.env` files; search the code. |

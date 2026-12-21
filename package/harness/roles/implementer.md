@@ -54,12 +54,18 @@ then does steps 4 to 6 for the whole feature.
    (an error shown, a disabled button while a request is pending, a timeout, an empty or loading state),
    accessibility and lint checks the project has. `harness/docs/verification.md` and `conventions.md`
    name them. A check that cannot run here (no browser, no database): write why, never skip it silently.
+   **In a batch, scope them to this task:** run only the UI, layout and e2e specs of the routes and
+   components it changes (its changed files: `git diff --name-only` in its folder, and the specs that
+   cover them), by file or by tag, not the whole cross-app suite. The leader runs the full suite once per
+   batch: in the last task's folder after `feature.sh sync`, and on the integration branch before
+   `close --pr` (which runs `TEST_COMMAND`). A feature built on its own (solo, or `PARALLEL=1`) has no
+   such later run: there run the full UI and e2e suite here, once, after the scoped specs pass.
    The test-reviewer and the reviewer re-run what you list; anything you did not run costs a whole round.
 5. Update the documents this change affects (architecture, infrastructure, design, domain,
    `specs/<id>.md`); keep them short and true to the code.
 6. Write `harness/progress/impl_<id>.md`: files changed, tests added, documents updated, the test
    command you ran and its result (a combined review relies on it), and the line `Checks run:` with one
-   bullet per check of step 4b: the command, its result, or why it could not run. In a batch also the documents left to the
+   bullet per check of step 4b: the exact command with the spec files it ran, its result, or why it could not run. In a batch also the documents left to the
    documentation pass: the line `Docs to update:`, then one short bullet per document with the exact
    fact to write (name, path, behaviour). The documenter reads only these bullets and the diff
    summary, not your code:

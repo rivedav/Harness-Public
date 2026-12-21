@@ -133,6 +133,12 @@ and ends with the next step. When only one feature is ready, start it solo
 
 1. **Scouts.** `bash harness/bin/batch.sh scouts` lists the ready features without a scout
    report, with the model for each. Run those scouts at the same time (`harness/roles/scout.md`).
+   To save agent rounds: give one scout up to 4 small, low-risk features (copy, styles, simple UI
+   wiring); it writes one report per feature. A feature whose `harness/docs/specs/<id>.md` already has
+   the scout's `Touches:` and `Questions:` lines (a pre-scoped or Lego-templated feature) needs no scout
+   at all: `scouts` leaves it out and `plan` reads the spec. For an obvious feature with neither,
+   `batch.sh plan --no-scout` lets it in with an empty fence that you write; `check` still refuses
+   any fence that collides.
 2. **Plan.** `bash harness/bin/batch.sh plan` writes `harness/progress/batch.md`: the features
    that can be built together, each with its risk and fence (the files it may change), and why
    the others wait ("Later"). In place of each brief's TODO line write what to build, what it shares
@@ -157,7 +163,9 @@ and ends with the next step. When only one feature is ready, start it solo
      `impl_<id>.md`. Then the review (step 5) of the whole feature.
 5. **Review.** `bash harness/bin/batch.sh review` says who reviews what, with each model and report path.
    Before any reviewer starts, check each task's `Checks run:` list in `impl_<id>.md` as in step 8:
-   a missing UI, e2e or negative/waiting check goes back to its implementer first.
+   a missing UI, e2e or negative/waiting check goes back to its implementer first. Those checks are
+   scoped to the routes and components each task changed; the full cross-app suite runs once, in the
+   last task's folder after `feature.sh sync`, and again at `batch.sh final` / `close --pr`.
    - **On its own**, as soon as it is built (steps 8 and 9): a high-risk task, with its own reviewer
      and security-reviewer. The db-reviewer (when SQL changed) and every other added role
      report per task, whatever its risk.
