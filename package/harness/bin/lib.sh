@@ -55,6 +55,8 @@ _hx_to_wsl() {
   _hx_mnt "$s" || return 0; s="$REPLY"
   _hx_mnt "$PWD" || return 0
   printf -v HX_ARGV '%q ' "$@"      # wsl.exe refuses empty arguments: they travel in one variable
+  # When the machine started: WSL cannot see that (its own VM restarts more often). Built-ins only.
+  if [ -z "${HX_BOOT:-}" ] && { read -r v _ < /proc/uptime; } 2>/dev/null; then printf -v HX_BOOT '%(%s)T' -1; export HX_BOOT=$(( HX_BOOT - ${v%%.*} )); fi
   export HX_ARGV HX_IN_WSL=1 HX_GB="$gb"
   w="HX_ARGV:HX_IN_WSL:HX_GB"
   for v in ${!HX_@} ${!CLAUDE_@} ${!CODEX_@} ${!GIT_@}; do case "$v" in HX_ARGV|HX_IN_WSL|HX_GB) ;; *) w="$w:$v";; esac; done
@@ -97,6 +99,24 @@ owner_alive() {
   [ "$p" = "$1" ] || r="${1#* }"
   [ -z "$r" ] || [ "$r" = "$HX_RT" ] || return 0
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+# _boot [host] -> REPLY: the epoch at which the machine started, "" when unknown. HX_BOOT comes from Git Bash (see
+# _hx_to_wsl). Without it Linux asks /proc/uptime, which in a plain WSL shell is only its VM's: "host" leaves that out.
+_boot() {
+  local u
+  REPLY="${HX_BOOT:-}"; [ -z "$REPLY" ] || return 0
+  [ "$HX_RT" = wsl ] && return 0
+  [ "${1:-}" = host ] && [ "$HX_RT" != msys ] && return 0
+  { read -r u _ < /proc/uptime; } 2>/dev/null || return 0
+  REPLY=$(( $(epoch) - ${u%%.*} ))
+}
+# owner_gone <pid line> <file> — for recovery only: the owner is dead, or the file is older than the machine's start
+# (then no process of any runtime can own it, even when its pid is in use again).
+owner_gone() {
+  local REPLY m
+  owner_alive "$1" || return 0
+  _boot host; [ -n "$REPLY" ] || return 1
+  m="$(file_epoch "$2")"; [ -n "$m" ] && [ "$m" -lt $(( REPLY - 60 )) ]
 }
 # proj_sh <folder> <command> — run one of the project's own commands there. In WSL it runs in Git Bash (the
 # project's Windows toolchain: node, pnpm, git), with stdin from /dev/null. A guard ends it when the run is
@@ -285,11 +305,31 @@ run_tests() {
 }
 # ---- 1.7.0: where the time goes (progress/timing.tsv: date TAB kind TAB id TAB run s TAB wait s TAB exit) ----
 TIMING="$HARNESS_DIR/progress/timing.tsv"
+# put_text <file> <text> — replace a state file in one step: the text (and a newline) goes to a temporary file in the
+# same folder, is flushed to the disk (dd, because a rename alone can still leave an empty file after a power cut), and
+# is renamed over the target. The old file stays whole until then. 1 when it could not be done; the old file is kept.
+put_text() {
+  local t="$1.tmp.$$${HX_RT:+.$HX_RT}" n=0
+  if ! printf '%s\n' "$2" | dd of="$t" bs=65536 conv=fsync 2>/dev/null || [ ! -s "$t" ]; then
+    printf '%s\n' "$2" 2>/dev/null > "$t" || { rm -f "$t"; echo "harness: could not write $1 (disk full, or no permission?); the old file is unchanged" >&2; return 1; }
+  fi
+  until mv -f "$t" "$1" 2>/dev/null; do   # on Windows a reader or an antivirus can hold the target for a moment
+    n=$(( n + 1 )); [ "$n" -lt 10 ] || { rm -f "$t"; echo "harness: could not replace $1 (is it open in another program?); the old file is unchanged" >&2; return 1; }
+    sleep 0.2
+  done
+}
 # timing <kind> <id> <run seconds> <wait seconds> <exit code> — measured with bash SECONDS (no extra process).
 # Never read as an attempt or a review: only score.sh --time reads it.
 timing() {
+  local l d old=""
   mkdir -p "$HARNESS_DIR/progress" 2>/dev/null
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(today)" "$1" "${2:--}" "${3:-0}" "${4:-0}" "${5:-0}" >> "$TIMING" 2>/dev/null || true
+  printf -v l '%s\t%s\t%s\t%s\t%s\t%s' "$(today)" "$1" "${2:--}" "${3:-0}" "${4:-0}" "${5:-0}"
+  # Test runs end outside the state lock, several at once: a lock of its own, or a rewrite would lose rows.
+  d="$(take_slot "$TIMING.lock" 1 20)"
+  [ ! -s "$TIMING" ] || old="$(tr -d '\0' < "$TIMING")"$'\n'   # a last line that was cut off gets its newline here
+  put_text "$TIMING" "$old$l" 2>/dev/null
+  [ -z "$d" ] || rm -rf "$d"
+  return 0
 }
 # ---- approved automatic checks: cause TAB command TAB date ----
 # harness/checks.tsv: this project's own (written by learn.sh check approve; a 4th column "global" asks the main
@@ -454,11 +494,22 @@ _feature_lines() {
 feature_lines() { _feature_lines; printf '%s' "$REPLY"; }
 
 features_valid() {
-  local ids=0 canon=0 l s
+  local ids=0 canon=0 l s last=""
   [ -f "$FEATURES" ] || { echo "Missing harness/features.json"; return 1; }
   while IFS= read -r l || [ -n "$l" ]; do
     s="${l//\"id\"/}"; ids=$(( ids + ( ${#l} - ${#s} ) / 4 ))
+    [[ $l == *[![:space:]]* ]] && last="$l"
   done < "$FEATURES"
+  # An empty file, or one without its closing "] }", is what a power cut leaves: never read it as "no (more) features".
+  last="${last//[[:space:]]/}"; s=""
+  case "$last" in *']}]}') ;; '{"id":'*) s=cut;; *'}') ;; *) s=cut;; esac
+  if [ -n "$s" ]; then
+    echo "harness/features.json is empty or cut off (a crash while it was written?). Nothing was changed."
+    echo "Show the user the last committed copy: git show HEAD:harness/features.json"
+    echo "To go back to it (what changed since that commit is lost): git checkout HEAD -- harness/features.json"
+    echo "Then compare it with the work in progress: bash harness/bin/doctor.sh --recover"
+    return 1
+  fi
   _feature_lines; s="$REPLY"
   while [ -n "$s" ]; do canon=$(( canon + 1 )); s="${s#*$'\n'}"; done
   if [ "$ids" != "$canon" ]; then
@@ -529,23 +580,42 @@ next_lesson_id() { # highest L number in lessons and retired, plus one
 lesson_due() { [ -f "$LESSON_DUE" ] && tr -d '\r' < "$LESSON_DUE" | head -n 1; }
 
 # ---- 1.2.0: session heartbeat, loop limits, questions, dependencies, docs, catalog ----
-ACTIVE="$HARNESS_DIR/progress/.active"             # epoch of the last harness action (not committed)
+ACTIVE="$HARNESS_DIR/progress/.active"             # "<epoch> <pid> [runtime]" of the last harness action (not committed)
 FSTART="$HARNESS_DIR/progress/.feature_start"      # "<id> <epoch>" written by feature.sh start
 CATALOG="$HARNESS_DIR/memory/catalog.md"           # reusable requirements found in this project
 GCATALOG="$HARNESS_DIR/memory/catalog-global.md"   # read-only copy of the main brain catalog
 REQS="$HARNESS_DIR/docs/requirements.md"           # implemented requirements; done appends one line
 
-epoch() { date +%s; }
+if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge 42 ]; then epoch() { printf '%(%s)T\n' -1; }; else epoch() { date +%s; }; fi   # no process start
 # heartbeat — note that a session is working here. HX_NO_HEARTBEAT=1 turns it off (the installer).
 heartbeat() {
   [ "${HX_NO_HEARTBEAT:-}" = "1" ] && return 0
   mkdir -p "$HARNESS_DIR/progress" 2>/dev/null
-  epoch > "$ACTIVE" 2>/dev/null || true
+  local REPLY; pid_line
+  echo "$(epoch) $REPLY" 2>/dev/null > "$ACTIVE" || true
 }
 # active_minutes — minutes since the last harness action, or nothing if none is recorded.
 active_minutes() {
-  local e; e="$(tr -dc '0-9' 2>/dev/null < "$ACTIVE")"
-  [ -n "$e" ] && echo $(( ( $(epoch) - e ) / 60 ))
+  _active_read && echo $(( ( $(epoch) - AC_AT ) / 60 ))
+}
+# _active_read -> AC_AT, AC_PID, AC_RT ("" = not recorded, a stamp of 1.8.1 or older); 1 when there is no stamp.
+_active_read() {
+  AC_AT=""; AC_PID=""; AC_RT=""
+  { IFS=' ' read -r AC_AT AC_PID AC_RT < "$ACTIVE"; } 2>/dev/null
+  AC_AT="${AC_AT%$'\r'}"; AC_PID="${AC_PID%$'\r'}"; AC_RT="${AC_RT%$'\r'}"
+  case "$AC_AT" in ""|*[!0-9]*) return 1;; esac
+}
+# active_recover — remove a stale stamp. The pid is that of one harness command, gone seconds later while its session
+# works on: a dead pid alone proves nothing. Stale: made before the machine started, or its owner is dead and it is
+# older than ACTIVE_MINUTES. A pid of another runtime cannot be checked, and a stamp without an owner is left alone.
+active_recover() {
+  local REPLY
+  _active_read && [ -n "$AC_PID" ] || return 1
+  if [ "$AC_RT" = "$HX_RT" ]; then _boot; else _boot host; fi
+  if [ -n "$REPLY" ] && [ "$AC_AT" -lt "$REPLY" ]; then rm -f "$ACTIVE"; return 0; fi
+  owner_alive "$AC_PID${AC_RT:+ $AC_RT}" && return 1
+  [ $(( ( $(epoch) - AC_AT ) / 60 )) -ge "$ACTIVE_MINUTES" ] || return 1
+  rm -f "$ACTIVE"
 }
 
 # json_str <text> — a JSON string literal.
@@ -875,4 +945,76 @@ ui_change() {
       |*/components/*|components/*|*/pages/*|pages/*|*/screens/*|screens/*|*/views/*|views/*) shopt -u nocasematch; return 0;; esac
   done <<< "$1"
   shopt -u nocasematch; return 1
+}
+# ---- crash recovery (init.sh and doctor.sh --recover) ----
+# recovery_gitlocks — name each index.lock git left behind. Never deleted here: a git.exe cannot be seen from WSL.
+recovery_gitlocks() {
+  local g="$PROJECT_DIR/.git" f m
+  if [ ! -d "$g" ]; then
+    g="$(git -C "$PROJECT_DIR" rev-parse --git-common-dir 2>/dev/null)"; [ -n "$g" ] || return 0
+    [ -z "${HX_IN_WSL:-}" ] || { _hx_mnt "$g" && g="$REPLY"; }
+    case "$g" in /*|[A-Za-z]:*) ;; *) g="$PROJECT_DIR/$g";; esac
+  fi
+  for f in "$g/index.lock" "$g"/worktrees/*/index.lock; do
+    [ -e "$f" ] || continue
+    m="$(file_epoch "$f")"
+    echo "Git lock: $f ($(( ( $(epoch) - ${m:-0} ) / 60 )) minute(s) old). Git refuses to work there while it exists. Only when no git command is running: rm -f \"$f\""
+  done
+}
+# recovery_work [all] — each feature in progress with uncommitted files, and how to go on; "all": also those without.
+# 1 when a worktree or a start record is missing.
+recovery_work() {
+  local id d n t rc=0 note
+  for id in $(in_progress_ids); do
+    t="$id $(feature_title "$(feature_by_id "$id")")"
+    if ! has_wt "$id" && [ -f "$HARNESS_DIR/progress/current_$id.md" ]; then
+      echo "$id is in progress, but its worktree $(wt_dir "$id") is missing (git worktree list; the user decides)."; rc=1; continue
+    fi
+    d="$(feature_dir "$id")"
+    if has_wt "$id" && [ ! -s "$(start_file "$id")" ]; then
+      echo "$id has a worktree but no start record (harness/progress/start_$id): its start was cut off, and no batch can be closed with it. Show the user; any work is in $d"; rc=1; continue
+    fi
+    if has_wt "$id"; then n="$(GIT_OPTIONAL_LOCKS=0 git -C "$d" status --porcelain -- . $(state_pathspec) 2>/dev/null)"
+    else n="$(GIT_OPTIONAL_LOCKS=0 git_dirty_outside_harness)"; fi
+    if [ -n "$n" ]; then n="$(printf '%s\n' "$n" | wc -l | tr -d ' ')"; elif [ "${1:-}" = all ]; then n=no; else continue; fi
+    note="$(basename "$(current_file "$id")")"
+    echo "$t: $n uncommitted file(s) in $d"
+    git -C "$d" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && echo "  A merge is not finished there: resolve and commit it first (git -C \"$d\" status)"
+    if question_open "$id"; then echo "  Resume $id: it waits on the user: bash harness/bin/feature.sh answer $id \"...\""
+    elif [ -n "$TEST_COMMAND" ]; then echo "  Resume $id: bash harness/bin/feature.sh test $id   (not an attempt), then go on at \"Next step\" in harness/progress/$note"
+    else echo "  Resume $id: bash harness/bin/feature.sh where $id, then go on at \"Next step\" in harness/progress/$note"; fi
+  done
+  d="$(wt_dir _pr)"
+  if [ -e "$d/.git" ] && [ -n "$(GIT_OPTIONAL_LOCKS=0 git -C "$d" status --porcelain -- . $(state_pathspec) 2>/dev/null)" ]; then
+    echo "The integration folder $d has uncommitted files: git -C \"$d\" status"
+  fi
+  return $rc
+}
+# recover_locks — clear what a stopped harness command left in progress/: lock folders whose owner is gone, takeover
+# guards and temporary files. One line for each; a lock whose owner may be alive is kept and named.
+recover_locks() {
+  local H="$HARNESS_DIR/progress" d owner again guards=() f
+  for d in "$H"/.lock.take "$H"/.testslot.*.take "$H"/.serial.*.take "$H"/timing.tsv.lock.*.take; do [ -d "$d" ] && guards+=("$d"); done
+  if [ ${#guards[@]} -gt 0 ]; then   # a live takeover lasts a second; what is still there then was left behind
+    sleep 3
+    for d in "${guards[@]}"; do rmdir "$d" 2>/dev/null && echo "cleared harness/progress/${d##*/} (a takeover that never ended)"; done
+  fi
+  for d in "$H"/.lock "$H"/.testslot.* "$H"/.serial.* "$H"/timing.tsv.lock.*; do
+    [ -d "$d" ] || continue; case "$d" in *.take) continue;; esac
+    owner=""; { read -r owner < "$d/pid"; } 2>/dev/null
+    [ -n "$owner" ] || { sleep 1; { read -r owner < "$d/pid"; } 2>/dev/null; [ -d "$d" ] || continue; }   # made this moment: its pid follows
+    if [ -n "$owner" ] && ! owner_gone "$owner" "$d/pid"; then
+      echo "kept    harness/progress/${d##*/} (pid $owner may still be running; if no AI session is: rm -rf \"$d\")"; continue
+    fi
+    mkdir "$d.take" 2>/dev/null || continue   # the same guard take_slot uses: one takeover at a time
+    again=""; { read -r again < "$d/pid"; } 2>/dev/null
+    [ "$again" = "$owner" ] && rm -rf "$d" && echo "cleared harness/progress/${d##*/} (its owner${owner:+, pid $owner,} is gone)"
+    rmdir "$d.take" 2>/dev/null
+  done
+  for f in "$FEATURES".tmp.* "$H"/*.tmp.* "$H"/.*.tmp.*; do
+    [ -f "$f" ] || continue
+    owner="${f##*.tmp.}"; owner="${owner/./ }"
+    owner_gone "$owner" "$f" && rm -f "$f" && echo "cleared harness/${f#"$HARNESS_DIR"/} (a write that never ended)"
+  done
+  return 0
 }

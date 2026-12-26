@@ -466,7 +466,7 @@ case "$cmd" in
       base="$BREC_BASE"; ids="$BREC_IDS"
       for i in $tasks; do in_list "$i" "$first" || ids="$ids,$i"; done   # a task accepted in a freed seat joins the batch
     else base="$(git -C "$WD" rev-parse --verify -q HEAD 2>/dev/null)"; ids="${tasks// /,}"; fi
-    printf '%s %s %s %s %s\n' "$bid" "$(batch_checksum)" "${base:-none}" "$(epoch)" "$ids" > "$BATCHREC"
+    put_text "$BATCHREC" "$bid $(batch_checksum) ${base:-none} $(epoch) $ids" || die "the batch was not recorded."
     score batch_check "$bid" "$tasks mode=$REVIEW_GRANULARITY at=$(now)"; log_event batch_check "$bid $tasks"
     echo "Batch $bid checked:$active. Start its tasks (at the same time is fine): bash harness/bin/feature.sh start <id>"
     _int_note

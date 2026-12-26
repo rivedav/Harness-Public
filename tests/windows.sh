@@ -126,6 +126,20 @@ else
   eq "a stop ends the Windows test process (sleep.exe before|after)" "$n1|$n2" "1|0"
   sed -i 's/^TEST_COMMAND=.*/TEST_COMMAND="bash test.sh"/' "$P/harness/config.sh"
 fi
+step "6b. Crash recovery: whole-file writes and the restart check, in WSL and in Git Bash"
+cd "$P" || exit 1
+HP="$P/harness/progress"
+for r in auto 0; do
+  OUT="$(HX_WSL=$r bash harness/bin/feature.sh add "Atomic $r" "it works" 2>&1)"; eq "add replaces features.json (HX_WSL=$r)" "$(grep -c "\"Atomic $r\"" harness/features.json) $(ls harness/features.json.tmp.* 2>/dev/null | wc -l | tr -d ' ')" "1 0"
+  # Written before this machine started, by the other runtime: only a restart proves that owner dead.
+  rt=msys; [ "$r" = 0 ] && rt=wsl
+  mkdir -p "$HP/.testslot.7" "$HP/.testslot.8"; echo "999999 $rt" > "$HP/.testslot.7/pid"; echo "999999 $rt" > "$HP/.testslot.8/pid"; touch -t 202001010000 "$HP/.testslot.7/pid"
+  echo "1577836800 999999 $rt" > "$HP/.active"
+  OUT="$(HX_WSL=$r bash harness/bin/doctor.sh --recover 2>&1)"
+  eq "recover: from before the restart is cleared, the other runtime's recent lock is kept (HX_WSL=$r)" "$([ -d "$HP/.testslot.7" ] && echo yes || echo no) $([ -d "$HP/.testslot.8" ] && echo yes || echo no) $([ -f "$HP/.active" ] && echo yes || echo no)" "no yes no"
+  has "recover names the kept lock (HX_WSL=$r)" ".testslot.8"; rm -rf "$HP/.testslot.8"
+done
+: > .git/index.lock; OUT="$(bash harness/init.sh --brief 2>&1)"; has "the briefing names the git lock with its Windows path" "$MP/.git/index.lock"; eq "and leaves it" "$([ -f .git/index.lock ] && echo yes)" "yes"; rm -f .git/index.lock
 step "7. The Git Bash route (HX_WSL=0, or RUN_IN_WSL=\"no\")"
 HX_WSL=0 bash "$P/harness/bin/status.sh" --json > "$SCR/s0.json" 2>&1; eq "status --json in Git Bash" "$?" "0"
 bash "$P/harness/bin/status.sh" --json > "$SCR/s1.json" 2>&1

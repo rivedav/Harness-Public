@@ -16,3 +16,5 @@ progress/.batch_done
 progress/.changed_*
 progress/.ready_index.*
 progress/.wsl_ok
+*.tmp.*
+progress/timing.tsv.lock.*

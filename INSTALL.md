@@ -159,6 +159,20 @@ If nothing is out of date it says "Nothing to change"; a second run after an upg
   files from the harness package, keeping our own steps".
 - Many projects at once: `bash bin/install-all.sh <folder>`, then `--yes` (section C).
 
+### Upgrade to 1.8.2 — what changes for a project
+
+- **Nothing to set.** No new line in `config.sh`, no changed gate, no automatic commits.
+- **State files survive a crash.** `features.json`, the current-work notes, the start, batch and integration records
+  and `timing.tsv` are written to a temporary file, flushed, then renamed into place.
+- **An empty or cut-off `harness/features.json` is refused,** with the git command that restores it. Before, it read
+  as "no features" and the next `feature.sh add` started again at F001.
+- **The session start shows a RECOVERY section** when work was interrupted: git's left-over `index.lock` files (exact
+  path; never deleted for you) and each feature in progress with uncommitted files, with its resume command.
+- **`bash harness/bin/doctor.sh --recover`** after a crash or a power cut: checks `features.json`, clears the locks and
+  temporary files of commands that are gone, and prints how to resume each feature in progress.
+- `progress/.active` now also holds a pid. A main harness older than 1.8.2 that reads such a project calls it busy:
+  upgrade every main harness you use first.
+
 ### Upgrade to 1.8.1 — what changes for a project
 
 - **Your settings stay as they are.** The upgrade adds no line to `config.sh`. Without the lines below a

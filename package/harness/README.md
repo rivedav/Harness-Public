@@ -21,7 +21,7 @@ A small set of files that guides and checks AI coding agents in this project. An
 | `progress/ready_<id>`, `progress/diffsum_<id>.md` | 1.7.0: `feature.sh ready` passed on these files (tree id, commands' checksum); the compact diff summary every reviewer reads first |
 | `progress/.wsl_ok` | 1.7.0, Windows: whether the harness scripts can run in WSL (checked once; delete it to check again); not committed |
 | `progress/.lesson_due` | Present while a lesson is owed after a rollback or REJECT; committed; cleared by `bin/learn.sh` |
-| `progress/.active` | Time of the last harness action; not committed; install and uninstall refuse while it is recent |
+| `progress/.active` | Time and pid of the last harness action; `init.sh` removes one left by a crash; not committed; install and uninstall refuse while it is recent |
 | `progress/scout_<id>.md` | Team mode: a scout's report on a ready feature (risk, size, Touches, Docs, Shared, Questions) |
 | `progress/batch.md` | Team mode: the batch plan (`batch.sh plan`), one section per task with its Risk, Fence, Shared and Brief, then "Later" |
 | `progress/.batch` | Team mode: the checked batch (id, plan checksum, base commit); written by `batch.sh check`, removed by `close` |
@@ -87,6 +87,7 @@ From Git Bash, macOS or Linux:
     bash harness/bin/catalog.sh [add "..." | pending | decide R0001 adopt|skip "why"]
     bash harness/bin/recall.sh [word ...]
     bash harness/bin/doctor.sh                 docs (links, unlisted, unfilled, stale), roles, skills, sub-agents
+    bash harness/bin/doctor.sh --recover       after a crash or power cut: checks features.json, clears dead locks, prints how to resume
     bash harness/bin/role.sh [add <name> "<description>" "<trigger>" [--skill S] [--writes-code] [--no-subagent] [--always] [--model M]]
     bash harness/bin/role.sh subagent <role>|--all   (Claude Code sub-agent files, with each role's model)
     bash harness/bin/skills.sh [plan | apply --yes]   overlapping or contradicting skills (propose, approve, apply)

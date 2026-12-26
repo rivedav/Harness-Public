@@ -271,7 +271,7 @@ active_in() {
   [ -f "$f" ] || return 0
   c="$(tr -d '\r' < "$1/harness/config.sh" 2>/dev/null | sed -nE 's/^ACTIVE_MINUTES=["]?([0-9]+).*/\1/p' | tail -n 1)"
   [ -n "$c" ] && lim="$c"
-  e="$(tr -dc '0-9' < "$f")"; [ -n "$e" ] || return 0
+  read -r e _ < "$f"; e="${e%$'\r'}"; case "$e" in ""|*[!0-9]*) return 0;; esac   # "<epoch> <pid> [runtime]"; older: the epoch alone
   m=$(( ( $(date +%s) - e ) / 60 ))
   [ "$m" -lt "$lim" ] && echo "$m"
 }

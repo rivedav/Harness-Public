@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# harness/bin/doctor.sh — are the harness and its documents in good shape? Read-only.
+# harness/bin/doctor.sh — are the harness and its documents in good shape? Read-only, but for --recover.
 #   doctor.sh     exit 0 = no problems (warnings allowed), exit 1 = problems to fix
+#   doctor.sh --recover   after a crash or a power cut: checks features.json, clears the locks and temporary files of
+#                 commands that are gone, and prints how to resume each feature in progress. Never touches git or code.
 # Checks: required files, broken links in the docs, documents not listed in docs/index.md,
 # templates not filled in, docs left unchanged for many finished features, catalog entries
 # not decided, roles and skills without name/description or index row, open questions, lesson due, a feature over its time budget, test command set.
@@ -12,6 +14,28 @@ P=0; W=0
 problem() { echo "PROBLEM  $1"; P=$(( P + 1 )); }
 warning() { echo "WARNING  $1"; W=$(( W + 1 )); }
 D="$HARNESS_DIR/docs"
+
+case "${1:-}" in "") ;;
+--recover)
+  out="$(active_recover && echo "cleared harness/progress/.active (left by an earlier session)"; recover_locks; recovery_gitlocks)"
+  [ -z "$out" ] || printf '%s\n' "$out"
+  if msg="$(features_valid)"; then
+    echo "harness/features.json is whole: $(count_status in_progress) in progress, $(count_status pending) pending, $(count_status "done") done"
+    # A start record outlives an older features.json (one restored from git).
+    for f in "$HARNESS_DIR"/progress/start_F*; do
+      id="${f##*/start_}"; [ -f "$f" ] || continue; case "$id" in *.tmp.*) continue;; esac
+      is_parked "$id" && continue
+      st="$(feature_state "$(feature_by_id "$id")")"
+      [ "$st" = in_progress ] || problem "$id has a start record (harness/progress/start_$id) but is ${st:-not there} in harness/features.json: an older copy of that file? Show the user; its work is in $(feature_dir "$id")"
+    done
+    work="$(recovery_work all)" || P=$(( P + 1 ))
+    [ -z "$work" ] || { echo; printf '%s\n' "$work"; }
+    [ -n "$out$work" ] || [ "$P" -gt 0 ] || echo "Nothing to recover."
+  else problem "$msg"; fi
+  echo; echo "Recovery: $P problem(s) left."
+  [ "$P" -eq 0 ]; exit;;
+*) echo "usage: doctor.sh [--recover]" >&2; exit 2;;
+esac
 
 for f in config.sh features.json progress/current.md progress/history.md memory/lessons.md docs/index.md docs/architecture.md; do
   [ -f "$HARNESS_DIR/$f" ] || problem "missing harness/$f"

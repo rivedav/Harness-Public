@@ -2940,6 +2940,104 @@ printf '# F007\nTouches:\n- src/d.txt\nQuestions: none\n' > "$P/harness/docs/spe
 eq "a spec without Risk: is medium" "$(T 'effective_risk F007')" "medium"
 fi
 
+if want 59; then
+echo "== 59. Crash recovery: whole-file writes, the recovery briefing, doctor.sh --recover =="
+P="$(mkproj "crash app")" || exit 1
+HP="$P/harness/progress"; FJ="$P/harness/features.json"; I() { bash "$P/harness/init.sh" --brief; }; R() { bash "$P/harness/bin/doctor.sh" --recover; }
+cfg "$P" 'PARALLEL=3' 'SERIAL_RESOURCES="e2e"'; save "team mode"
+F add "First" "it works" >/dev/null; F add "Second" "it works" >/dev/null; save "features"
+OUT="$(I 2>&1)"; hasnt "nothing to recover: no recovery section" "-- RECOVERY --"
+ok "recover with nothing to do" R; has "says so" "Nothing to recover"
+
+# 59a. Atomic writes. The kill stands for the power cut: it hits after the new text is written, before the rename.
+old="$(cksum < "$HP/current.md")"
+TL 'mv() { kill -9 $$; }; put_text "$CURRENT" "half"' >/dev/null 2>&1
+eq "a write cut off before the rename leaves the old file whole" "$(cksum < "$HP/current.md")" "$old"
+eq "its temporary file is ignored by git" "$(cd "$P" && git status --porcelain | grep -c '\.tmp\.')" "0"
+eq "and it was there" "$(ls "$HP"/current.md.tmp.* 2>/dev/null | wc -l | tr -d ' ')" "1"
+OUT="$(TL 'mv() { return 1; }; sleep() { :; }; put_text "$CURRENT" "new"; echo "rc=$?"' 2>&1)"
+has "a rename that keeps failing is an error" "rc=1"; eq "and the old file stays" "$(cksum < "$HP/current.md")" "$old"
+OUT="$(TL 'n=0; mv() { n=$((n + 1)); [ $n -gt 2 ] && command mv "$@"; }; sleep() { :; }; put_text "$HARNESS_DIR/progress/t.txt" "new"; echo "rc=$? $(cat "$HARNESS_DIR/progress/t.txt")"' 2>&1)"
+eq "a file held for a moment (a reader, an antivirus) is retried" "$OUT" "rc=0 new"; rm -f "$HP/t.txt"
+W59="$( { sed -n '/^write_features()/,/^}/p' "$P/harness/bin/feature.sh"; } )"
+OUT="$(TL "die() { echo \"\$1\" >&2; exit 1; }; $W59
+printf '%s\n' '' | write_features; echo rc=\$?" 2>&1)"
+has "a write that would lose features is refused" "rc=1"; eq "both features are still there" "$(grep -c '"id"' "$FJ")" "2"
+eq "no direct write to the three state files is left" "$(grep -nE '>>? *"(\$FEATURES|\$CURRENT|\$TIMING|\$\(current_file)' "$P"/harness/bin/*.sh "$P/harness/init.sh")" ""
+# timing.tsv is written outside the state lock, by several runs at once: no row may get lost.
+rm -f "$HP/timing.tsv"; pids=""
+for i in 1 2 3 4 5 6; do TL "timing test T$i 1 0 0" & pids="$pids $!"; done; wait $pids
+eq "rows written at the same time all arrive" "$(cut -f 3 "$HP/timing.tsv" | sort | tr '\n' ' ')" "T1 T2 T3 T4 T5 T6 "
+printf '2026-01-01\ttest\tT7' >> "$HP/timing.tsv"; TL 'timing test T8 1 0 0'
+eq "a row after a cut-off one starts on its own line" "$(tail -n 1 "$HP/timing.tsv" | cut -f 3)" "T8"
+eq "and leaves no lock" "$(ls -d "$HP"/timing.tsv.* 2>/dev/null)" ""
+rm -f "$HP/timing.tsv"
+
+# 59b. A features.json an older harness left empty or cut off is no longer taken for "no features".
+cp "$FJ" "$SCR/f59"
+: > "$FJ"; no "an empty features.json is refused" F list; has "says how to restore it" "checkout HEAD -- harness/features.json"
+no "add refuses it too (it would start again at F001)" F add "Third" "x"
+no "init refuses it" I; no "recover reports it" R; has "with the command" "checkout HEAD -- harness/features.json"
+eq "recover did not touch it" "$(wc -c < "$FJ" | tr -d ' ')" "0"
+sed '$d' "$SCR/f59" > "$FJ"; no "one cut off after a whole line is refused" F list
+head -c 40 "$SCR/f59" > "$FJ"; no "one cut off in the middle of a line is refused" F list
+sed 's/$/\r/' "$SCR/f59" > "$FJ"; ok "Windows line endings are fine" F list
+cp "$SCR/f59" "$FJ"; ok "the whole file is fine" F list
+
+# 59c. progress/.active: the owner's pid is dead between two commands of a live session, so that alone clears nothing.
+now59="$(date +%s)"
+echo "$now59 999999" > "$HP/.active"; OUT="$(HX_BOOT=1 I 2>&1)"; has "a recent action still warns" "the harness was used here 0 minute(s) ago"
+eq "and is kept" "$(exists .active)" "yes"
+echo "$((now59 - 7200)) 999999" > "$HP/.active"; OUT="$(HX_BOOT=1 I 2>&1)"; hasnt "an old one does not warn" "the harness was used here"
+eq "and is cleared (owner dead, older than ACTIVE_MINUTES)" "$(exists .active)" "no"
+echo "$((now59 - 7200)) $$" > "$HP/.active"; HX_BOOT=1 I >/dev/null 2>&1; eq "an old one whose owner still runs is kept" "$(exists .active)" "yes"
+echo "$((now59 - 7200)) 999999 msys" > "$HP/.active"; HX_BOOT=1 I >/dev/null 2>&1; eq "a pid of another runtime cannot be checked: kept" "$(exists .active)" "yes"
+echo "$((now59 - 300)) 999999" > "$HP/.active"; OUT="$(HX_BOOT=$((now59 - 120)) I 2>&1)"; hasnt "after a restart of the machine: no false warning about another session" "the harness was used here"
+eq "and it is cleared at once" "$(exists .active)" "no"
+echo "$((now59 - 300))" > "$HP/.active"; OUT="$(HX_BOOT=$((now59 - 120)) I 2>&1)"; has "a stamp of an older harness (no owner) keeps its meaning" "the harness was used here 5 minute(s) ago"; rm -f "$HP/.active"
+( unset HX_NO_HEARTBEAT; F list >/dev/null 2>&1; TL heartbeat ); eq "a heartbeat records time and owner" "$(grep -cE '^[0-9]{10} [0-9]+( [a-z]+)?$' "$HP/.active")" "1"
+eq "the project reads the minutes from it" "$(TL active_minutes)" "0"
+eq "so does the main harness" "$(bash -c '. "$1/bin/lib.sh"; active_in "$2"' "$M/bin/x.sh" "$M" "$P")" "0"; rm -f "$HP/.active"
+
+# 59d. Interrupted work: git locks, worktrees with unsaved edits.
+F start F001 --worktree >/dev/null 2>&1; W="$P/.worktrees/F001"; eq "F001 has its worktree" "$(yes_no test -e "$W/.git")" "yes"
+OUT="$(I 2>&1)"; hasnt "a clean worktree is nothing to recover" "-- RECOVERY --"
+echo edit >> "$W/src/a.txt"; echo new > "$W/src/new.txt"
+: > "$P/.git/index.lock"; : > "$P/.git/worktrees/F001/index.lock"
+OUT="$(I 2>&1)"; has "the briefing has the section" "-- RECOVERY --"
+has "the exact path of the lock" "$P/.git/index.lock"; has "and of the worktree's" "$P/.git/worktrees/F001/index.lock"
+has "the unsaved work" "F001 First: 2 uncommitted file(s) in $W"; has "how to resume" "Resume F001: bash harness/bin/feature.sh test F001"; has "where its notes are" "harness/progress/current_F001.md"
+R >/dev/null 2>&1; eq "no git lock is ever deleted" "$(yes_no test -e "$P/.git/index.lock") $(yes_no test -e "$P/.git/worktrees/F001/index.lock")" "yes yes"
+rm -f "$P/.git/index.lock" "$P/.git/worktrees/F001/index.lock"
+at0="$(TL 'attempts_since_start F001')"; ok "the resume command works" F test F001; eq "and is no attempt" "$(TL 'attempts_since_start F001')" "$at0"
+echo broken > "$P/fail.flag"; echo broken > "$W/fail.flag"; OUT="$(bash "$P/harness/init.sh" 2>&1)"; has "red tests at the start: the section is still shown" "-- RECOVERY --"; rm -f "$P/fail.flag" "$W/fail.flag"
+
+# 59e. doctor.sh --recover: dead locks go, live and foreign ones stay.
+mklock() { mkdir -p "$HP/$1"; [ -z "${2:-}" ] || echo "$2" > "$HP/$1/pid"; }
+mklock .lock 999999; mklock .testslot.1 999999; mklock .serial.e2e.1 999999; mkdir "$HP/.testslot.1.take"; mkdir "$HP/.lock.take"
+mklock .testslot.2 "$$"; mklock .testslot.3 "999999 msys"; mklock .testslot.4
+echo x > "$HP/start_F009.tmp.999999"; echo x > "$HP/start_F009.tmp.$$"
+OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; eq "plain doctor changes nothing" "$(exists .lock) $(exists .testslot.1) $(exists start_F009.tmp.999999)" "yes yes yes"
+ok "recover" env HX_BOOT=1 bash "$P/harness/bin/doctor.sh" --recover
+eq "dead locks are cleared: state, test slot, its guard, serial, one without a pid" "$(exists .lock) $(exists .lock.take) $(exists .testslot.1) $(exists .testslot.1.take) $(exists .serial.e2e.1) $(exists .testslot.4)" "no no no no no no"
+has "each is named" "cleared harness/progress/.serial.e2e.1"
+eq "a live one and one of another runtime stay" "$(exists .testslot.2) $(exists .testslot.3)" "yes yes"
+has "and are named" "kept    harness/progress/.testslot.3"
+eq "left-over temporary files: the dead writer's goes, the live one's stays" "$(exists start_F009.tmp.999999) $(exists "start_F009.tmp.$$")" "no yes"
+eq "and the one from 59a" "$(ls "$HP"/current.md.tmp.* 2>/dev/null)" ""
+has "the resume command of each worktree" "Resume F001: bash harness/bin/feature.sh test F001"; rm -rf "$HP/.testslot.2" "$HP/start_F009.tmp.$$"
+touch -t 202001010000 "$HP/.testslot.3/pid"; ok "after a restart of the machine" env HX_RT= HX_BOOT="$(date +%s)" bash "$P/harness/bin/doctor.sh" --recover
+eq "nothing from before it can be alive, whatever its runtime" "$(exists .testslot.3)" "no"
+( cd "$W" && git add -A && git commit -q -m "F001 edits" ); OUT="$(R 2>&1)"; has "a worktree with everything committed is listed too" "F001 First: no uncommitted file(s) in $W"
+mv "$W" "$SCR/w59"; no "a missing worktree is a problem" R; has "says which" "F001 is in progress, but its worktree"; mv "$SCR/w59" "$W"
+mv "$HP/start_F001" "$SCR/st59"; no "a start cut off before its start record is a problem" R; has "says so" "F001 has a worktree but no start record"; hasnt "and gives no resume command" "Resume F001"
+OUT="$(I 2>&1)"; has "the briefing says it too" "F001 has a worktree but no start record"; mv "$SCR/st59" "$HP/start_F001"
+echo x > "$HP/.batch.tmp.999999"; R >/dev/null 2>&1; eq "a left-over temporary file with a dot name goes too" "$(exists .batch.tmp.999999)" "no"
+sed -i 's/"id": "F001", "status": "in_progress"/"id": "F001", "status": "pending"/' "$FJ"
+no "an older features.json (restored from git) that forgot a started feature" R; has "names the feature" "F001 has a start record"
+no "an unknown option" bash "$P/harness/bin/doctor.sh" --recovr
+fi
+
 if want 31; then
 echo "== 31, the end. Nothing left behind by any section =="
 # Last, so it sees the fixtures of every section that ran.
