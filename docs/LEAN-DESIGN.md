@@ -1,4 +1,4 @@
-# Harness design, as built (version 1.8.1)
+# Harness design, as built (version 1.8.2)
 
 **Status: built and tested on 2026-12-12; team mode (1.4.0) tested on 2026-12-14; for 1.5.0 to 1.7.0 see the last rows of section 6.** This describes what is in this folder. The larger
 design documents next to this file (`ARCHITECTURE.md`, `SPECIFICATION.md`, `sops/`, `schemas/`)
@@ -180,6 +180,20 @@ end: each change is reviewed once, and one reviewer compares the whole pull requ
 | Why are tokens recorded by hand? | The scripts cannot see the AI tool's usage. The leader records what the tool shows; nothing is estimated. |
 | Why opt-in on upgrade? | It changes where `done` merges and when the user's branch moves. New installs have it; an upgraded project turns it on between batches. |
 
+### Crash recovery (1.8.2)
+
+No gate changed, and nothing is committed on its own (no work-in-progress commits on `check`).
+
+| Part | How |
+|---|---|
+| Whole-file writes | `put_text` (`lib.sh`) writes a temporary file in the same folder, flushes it to the disk (`dd conv=fsync`; `sync <file>` is refused in Git Bash, and a rename without a flush can still leave an empty file), then renames it over the target, trying again while a reader or an antivirus holds it. On failure the old file stays. Used for `features.json`, `current.md`, `current_<id>.md`, `start_<id>`, `.batch`, `integration.tsv` and `timing.tsv` |
+| `timing.tsv` | Test runs end outside the state lock, several at once, so its rewrite has its own short lock (`timing.tsv.lock.1`) |
+| `features.json` | An empty or cut-off file is refused by every command, with the git command to restore it. Before, it read as "no features", and the next `add` started again at F001. `write_features` also refuses a write with fewer features than the file has |
+| `progress/.active` | "epoch pid runtime". The pid belongs to one harness command, which ends seconds later while its session works on, so a dead pid alone is not a dead session. `init.sh` removes the stamp when it is from before the machine started, or when its owner is dead and it is older than `ACTIVE_MINUTES` |
+| Machine start | Git Bash passes it to the scripts in WSL as `HX_BOOT` (WSL knows only when its own VM started) |
+| Briefing | A RECOVERY section, before the tests: each `index.lock` git left (exact path, never deleted) and each feature in progress with uncommitted files, with its resume command. Nothing is printed when there is nothing to recover |
+| `doctor.sh --recover` | Checks `features.json`, clears locks, takeover guards and temporary files whose owner is gone, compares the start records with `features.json`, and prints the resume command of every feature in progress. Exit 1 when a problem is left. Plain `doctor.sh` stays read-only |
+
 ## 6. Tested on 2026-12-12 (Windows 11; Git Bash, PowerShell, cmd; throwaway fixture projects)
 
 | Area | Result |
@@ -237,6 +251,7 @@ end: each change is reviewed once, and one reviewer compares the whole pull requ
 | `install-main` (1.7.0) | Tested on 2026-12-19 with `tests/team-mode.sh` (50 sections, 1651 checks). Linux (WSL Ubuntu 24.04, bash 5.2), all sections in one run: 1650 pass; the other check needs the Windows tool `cygpath`. New section 50: a new folder, nothing of the source's brain or local settings copied, an upgrade with the brain byte for byte the same and replaced files saved, no downgrade, the guard for a folder of projects and its override, refusals on top of a project or other files, and `scan`, `install-all` and `install` leaving a Main Orchestrator alone. `tests/windows.sh` on Windows 11: 40 of 40 in 65 s; its new step 4c runs `install-main` through `hm.cmd` with Windows paths, spaces, "&" and another letter case. The wizard screens were not run with a real AI. |
 | 1.8.0 | Tested on 2026-12-20 with `tests/team-mode.sh` (55 sections, 1881 checks). Linux (WSL Ubuntu 24.04, bash 5.2), all sections: 1880 pass; the other check needs the Windows tool `cygpath`. New sections 51 (both check files, merged by cause, protected, an upgrade during a feature), 52 (scopes, `approve --global`, `dismiss`), 53 (proposals at close, the checks before the documenter), 54 (the integration branch is kept while work hangs on it; `cleanup`) and 55 (`sync` promotion and `sync-all` with one idle project and one of each busy kind). `tests/windows.sh` on Windows 11: 48 of 48 in 121 s. Not run: macOS and bash 3.2; whether a real AI asks for every proposal at close. |
 | 1.8.1 | Tested on 2026-12-21 with `tests/team-mode.sh` (56 sections, 1936 checks). Linux (WSL Ubuntu), all sections: 1935 pass; the other check (`status --json parses (PowerShell)`) needs the Windows tool `cygpath`, as in 1.8.0. New section 56 (starting rungs by position, a ladder without haiku or sonnet names, the low-risk step-up with `DECIDE="user"`, pre-scoped specs, `plan --no-scout`, tips that are not warnings). `tests/windows.sh` on Windows 11: 50 of 50 in 128 s. Not run: macOS and bash 3.2; an upgrade of a real 1.8.0 project; token savings on a real batch (`score.sh --batches`). |
+| 1.8.2, crash recovery | Tested on 2026-12-26 with `tests/team-mode.sh` (57 sections, 2043 checks). Linux (WSL Ubuntu), all sections: 2042 pass; the other check (`status --json parses (PowerShell)`) needs the Windows tool `cygpath`, and fails the same way on `main`. New section 59: a write killed before its rename, a target that is held, parallel `timing.tsv` rows, an empty and a cut-off `features.json`, the stamp of a live, an old and a pre-restart session, git locks named and kept, the resume command, `doctor.sh --recover` with dead, live and foreign locks. `tests/windows.sh` on Windows 11: 58 of 58 in 302 s (new step 6b, both routes). Not run: a real power cut, macOS |
 
 One defect found and fixed during testing: `grep -iF` crashes in the grep shipped with this
 Git for Windows (3.0), so `recall.sh` uses `awk` instead.
@@ -279,6 +294,11 @@ when no finished task had left a report; the full suite caught it and it was fix
 - The docs gate proves a named document changed, not that the change is right; the reviewer judges that.
 - The session lock only sees sessions that ran a harness command in the last `ACTIVE_MINUTES`, and
   only in projects already on 1.2.0.
+- `progress/scores.tsv`, `events.log`, `history.md` and the lessons are still appended to: a power cut cannot empty them, but
+  can cut off their last line.
+- Crash recovery: a lock of the other runtime (Git Bash or WSL) is cleared only when it is older than the machine's start;
+  otherwise it is named and kept. Outside Windows the machine's start is not used for locks, so there a stale lock whose
+  pid is in use again is also kept and named.
 - A test command that prints nothing on failure gives every failure the same signature, so the
   no-progress rule fires after three failures.
 - Wall-clock budget counts nights and weekends; it is a warning, not a gate.

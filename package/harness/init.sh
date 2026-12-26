@@ -12,6 +12,7 @@ BRIEF_ONLY="no"
 fail() { echo "NOT READY: $1"; log_event init_fail "$1"; exit 1; }
 
 NAME="$(basename "$PROJECT_DIR")"
+active_recover   # a stamp left by a crash is not another session
 PREV_ACTIVE="$(active_minutes)"
 VERSION="$(tr -d '\r\n' < "$HARNESS_DIR/VERSION" 2>/dev/null || echo unknown)"
 echo "== Harness briefing: $NAME (harness $VERSION) =="
@@ -28,6 +29,17 @@ done
 
 # 2. Feature list is readable
 msg="$(features_valid)" || fail "$msg"
+
+# What a crash or a power cut left behind. Before the tests: they can take long, or stop this script.
+rec="$(recovery_gitlocks; recovery_work)"
+if [ -n "$rec" ]; then
+  echo
+  echo "-- RECOVERY --"
+  echo "Work from an earlier session is not finished. Go on from here; do not start it again:"
+  printf '%s\n' "$rec"
+  echo "Left-over locks, or doubts about the state: bash harness/bin/doctor.sh --recover"
+  echo
+fi
 
 # 3. Tests
 HEALTH=""

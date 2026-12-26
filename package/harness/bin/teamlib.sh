@@ -612,7 +612,7 @@ int_create() {
   git -C "$PROJECT_DIR" worktree add -q -b "$b" "$d" "$sha" || { echo "git worktree add failed; no integration branch was made." >&2; return 1; }
   mkdir -p "$HARNESS_DIR/progress"
   rm -f "$INTOWN" "$INTTESTED"   # nothing proved on an earlier integration branch counts here
-  printf '%s\t%s\t%s\t%s\n' "$b" "$sha" "$ub" "$(now)" > "$INTFILE"
+  put_text "$INTFILE" "$b"$'\t'"$sha"$'\t'"$ub"$'\t'"$(now)"
   log_event int_create "$b $sha $ub"
   echo "Integration branch $b made from $ub at $(printf '%s' "$sha" | cut -c1-8), in $d. Finished tasks merge there until the final check passes."
 }
@@ -623,6 +623,7 @@ _int_users() {
   local f id x sb out="" have=" "
   _int_rec; REPLY=""; [ -n "$INT_BRANCH" ] || return 0
   for f in "$HARNESS_DIR"/progress/start_*; do
+    case "$f" in *.tmp.*) continue;; esac   # a write that never ended (put_text)
     [ -f "$f" ] || continue
     id="${f##*/start_}"; have="$have$id "; sb=""
     IFS=' ' read -r x x x sb x < "$f"; sb="${sb%"$CR"}"

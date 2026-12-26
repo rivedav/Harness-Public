@@ -54,24 +54,23 @@ oneline() { printf '%s' "$1" | tr '\n\r\t' '   '; }
 
 # write_features — reads feature lines on stdin, rewrites features.json.
 write_features() {
-  local tmp="$FEATURES.tmp" first=1 line
-  {
-    printf '{ "features": [\n'
-    while IFS= read -r line; do
-      [ -z "$line" ] && continue
-      if [ $first -eq 1 ]; then first=0; else printf ',\n'; fi
-      printf '  %s' "$line"
-    done
-    [ $first -eq 0 ] && printf '\n'
-    printf '] }\n'
-  } > "$tmp" && mv "$tmp" "$FEATURES"
+  local n=0 old=0 body="" line REPLY
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    body="${body:+$body,$NL}  $line"; n=$(( n + 1 ))
+  done
+  _feature_lines
+  while [ -n "$REPLY" ]; do old=$(( old + 1 )); REPLY="${REPLY#*$'\n'}"; done
+  # No command removes a feature: fewer lines mean the text that came in was cut off.
+  [ "$n" -ge "$old" ] || { echo "harness/features.json was not changed: only $n of its $old features arrived" >&2; return 1; }
+  put_text "$FEATURES" "{ \"features\": [$NL${body:+$body$NL}] }"
 }
 
 set_status() { # <id> <new status>
-  feature_lines | sed -E "s/^(\{\"id\": \"$1\", \"status\": \")[a-z_]+\"/\1$2\"/" | write_features
+  feature_lines | sed -E "s/^(\{\"id\": \"$1\", \"status\": \")[a-z_]+\"/\1$2\"/" | write_features || die "could not set $1 to $2 in harness/features.json; nothing more was done."
 }
 
-reset_current() { printf '# Current Session\n\n(no work in progress)\n' > "$CURRENT"; }
+reset_current() { put_text "$CURRENT" "# Current Session$NL$NL(no work in progress)"; }
 # wt_commit <id> <message> — commit the worktree's work on its branch (never the harness state files).
 wt_commit() {
   local d; d="$(wt_dir "$1")"
@@ -392,7 +391,7 @@ case "$cmd" in
       crit="$crit\"$(esc "$c")\""
     done
     tail=""; [ -n "$deps" ] && tail=", \"after\": [$deps]"
-    { feature_lines; printf '{"id": "%s", "status": "pending", "title": "%s", "criteria": [%s]%s}\n' "$id" "$(esc "$title")" "$crit" "$tail"; } | write_features
+    { feature_lines; printf '{"id": "%s", "status": "pending", "title": "%s", "criteria": [%s]%s}\n' "$id" "$(esc "$title")" "$crit" "$tail"; } | write_features || die "the feature was not added."
     log_event feature_add "$id"
     echo "Added $id"
     if [ -n "$fixes" ]; then
@@ -496,13 +495,13 @@ case "$cmd" in
       where="$(wt_dir "$id")"
     fi
     set_status "$id" in_progress
-    {
+    note="$(
       printf '# Current Session\n\nFeature: %s — %s\nStarted: %s\n' "$id" "$(feature_title "$l")" "$(today)"
       printf 'Checkpoint: %s (clean: %s)\n' "${sha:-none}" "$clean"
       [ "$where" = "$PROJECT_DIR" ] || printf 'Code folder: %s (branch %s)\nReports: %s/progress/\n' "$where" "$(wt_branch "$id")" "$HARNESS_DIR"
-      printf 'Plan: (one line; the leader fills this in)\nNext step: (keep this current, so a new session can resume)\nBlockers: none\n'
-    } > "$(current_file "$id")"
-    printf '%s %s %s %s\n' "$(epoch)" "${sha:-none}" "$clean" "$sbr" > "$(start_file "$id")"
+      printf 'Plan: (one line; the leader fills this in)\nNext step: (keep this current, so a new session can resume)\nBlockers: none\n' )"
+    put_text "$(current_file "$id")" "$note"
+    put_text "$(start_file "$id")" "$(epoch) ${sha:-none} $clean $sbr"
     { checks_sum "$CHECKS_TSV"; checks_sum "$GCHECKS_TSV"; } > "$HARNESS_DIR/progress/checksbase_$id"   # done compares
     rm -f "$FSTART" "$DOCBASE"
     docs_snapshot > "$(docbase_file "$id")"
