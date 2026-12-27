@@ -1,4 +1,4 @@
-# Harness design, as built (version 1.8.2)
+# Harness design, as built (version 1.9.0)
 
 **Status: built and tested on 2026-12-12; team mode (1.4.0) tested on 2026-12-14; for 1.5.0 to 1.7.0 see the last rows of section 6.** This describes what is in this folder. The larger
 design documents next to this file (`ARCHITECTURE.md`, `SPECIFICATION.md`, `sops/`, `schemas/`)
@@ -194,6 +194,20 @@ No gate changed, and nothing is committed on its own (no work-in-progress commit
 | Briefing | A RECOVERY section, before the tests: each `index.lock` git left (exact path, never deleted) and each feature in progress with uncommitted files, with its resume command. Nothing is printed when there is nothing to recover |
 | `doctor.sh --recover` | Checks `features.json`, clears locks, takeover guards and temporary files whose owner is gone, compares the start records with `features.json`, and prints the resume command of every feature in progress. Exit 1 when a problem is left. Plain `doctor.sh` stays read-only |
 
+### Shared pieces and code hygiene (1.9.0)
+
+No gate changed. The rules are in the role files; the scripts only carry information.
+
+| Part | How |
+|---|---|
+| `Reuse:` | The scout lists what exists already (`path:line`, name, call it or which value becomes a parameter). `batch.sh plan` copies the list as written into the task's section (`_reuse_lines`). It is read for nothing else: a path there widens no fence, raises no risk and keeps no two tasks apart. A report without the line is valid |
+| Rule of 2-3, dead code | `implementer.md` and `reviewer.md`, section "Shared pieces and dead code". The reviewer judges only what the change added or left behind. Access checks, tenant filters, money rules and migrations that ran are not merged or removed in passing; a test is never deleted for it |
+| `Cleanup:` | The implementer's list of what waits. The leader recommends one cleanup feature at the end of a batch, because a refactor of a shared file would collide with the other running tasks |
+| `HYGIENE_CMD` | `hygiene_run` (`lib.sh`), called by `feature.sh ready` after every check passed and by `batch.sh final`. The last 40 lines go to `diffsum_<id>.md` or the screen; timed as `hygiene`. Exit codes refuse nothing, a tool that is not there (126, 127) is skipped, and only a command that changes files is refused, because nobody reviewed those changes. It is not in the checksum of a ready record |
+
+Why a report and not a gate: `knip` exits 1 for any finding, old ones included, so as a gate it would stop every feature of a project
+that has some. A project that is clean can put the command in `PRE_REVIEW_COMMAND`.
+
 ## 6. Tested on 2026-12-12 (Windows 11; Git Bash, PowerShell, cmd; throwaway fixture projects)
 
 | Area | Result |
@@ -252,6 +266,7 @@ No gate changed, and nothing is committed on its own (no work-in-progress commit
 | 1.8.0 | Tested on 2026-12-20 with `tests/team-mode.sh` (55 sections, 1881 checks). Linux (WSL Ubuntu 24.04, bash 5.2), all sections: 1880 pass; the other check needs the Windows tool `cygpath`. New sections 51 (both check files, merged by cause, protected, an upgrade during a feature), 52 (scopes, `approve --global`, `dismiss`), 53 (proposals at close, the checks before the documenter), 54 (the integration branch is kept while work hangs on it; `cleanup`) and 55 (`sync` promotion and `sync-all` with one idle project and one of each busy kind). `tests/windows.sh` on Windows 11: 48 of 48 in 121 s. Not run: macOS and bash 3.2; whether a real AI asks for every proposal at close. |
 | 1.8.1 | Tested on 2026-12-21 with `tests/team-mode.sh` (56 sections, 1936 checks). Linux (WSL Ubuntu), all sections: 1935 pass; the other check (`status --json parses (PowerShell)`) needs the Windows tool `cygpath`, as in 1.8.0. New section 56 (starting rungs by position, a ladder without haiku or sonnet names, the low-risk step-up with `DECIDE="user"`, pre-scoped specs, `plan --no-scout`, tips that are not warnings). `tests/windows.sh` on Windows 11: 50 of 50 in 128 s. Not run: macOS and bash 3.2; an upgrade of a real 1.8.0 project; token savings on a real batch (`score.sh --batches`). |
 | 1.8.2, crash recovery | Tested on 2026-12-26 with `tests/team-mode.sh` (57 sections, 2043 checks). Linux (WSL Ubuntu), all sections: 2042 pass; the other check (`status --json parses (PowerShell)`) needs the Windows tool `cygpath`, and fails the same way on `main`. New section 59: a write killed before its rename, a target that is held, parallel `timing.tsv` rows, an empty and a cut-off `features.json`, the stamp of a live, an old and a pre-restart session, git locks named and kept, the resume command, `doctor.sh --recover` with dead, live and foreign locks. `tests/windows.sh` on Windows 11: 58 of 58 in 302 s (new step 6b, both routes). Not run: a real power cut, macOS |
+| 1.9.0 | Tested on 2026-12-27 with `tests/team-mode.sh` (58 sections, 2104 checks). Linux (WSL Ubuntu), all sections: 2103 pass; the other check (`status --json parses (PowerShell)`) needs the Windows tool `cygpath`, as before. New section 60: `HYGIENE_CMD` not set, blank, passing, reporting, not installed, printing 500 lines and changing files; a failing required check still refuses; `Reuse:` in the plan with the fence, risk and batching unchanged; the report of `batch.sh final`. `tests/windows.sh` on Windows 11: 63 of 63. In a clone, set the scripts executable first (`chmod +x`): git tracks them as 100644, and section 50 checks that `install-main` keeps the bit. Not run: `knip` and `jscpd` themselves, whether a real AI follows the new role rules, macOS and bash 3.2 |
 
 One defect found and fixed during testing: `grep -iF` crashes in the grep shipped with this
 Git for Windows (3.0), so `recall.sh` uses `awk` instead.

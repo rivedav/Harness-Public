@@ -42,7 +42,7 @@ then does steps 4 to 6 for the whole feature.
    to for this feature.
 2. Write the tests that cover the feature's criteria first. To see them fail before the code exists,
    run the test file directly; `feature.sh check` counts every failure as an attempt.
-3. Write the minimum code that makes them pass.
+3. Write the minimum code that makes them pass, by the section "Shared pieces and dead code" below.
 4. Run the tests with `bash harness/bin/feature.sh check <id>` (with `QUICK_TEST_COMMAND` set it runs only
    the tests of the changed files; `done` runs the full suite; each failure counts as an
    attempt). Repeat until it passes. If it says NO PROGRESS, change the approach; if the feature
@@ -75,6 +75,24 @@ then does steps 4 to 6 for the whole feature.
        - harness/docs/infrastructure.md: new variable `EXPORT_BUCKET` (required), the bucket the job writes to
 
    "Update the architecture" is not a fact. No blank line between the bullets.
+   Last, the line `Cleanup:` with one bullet per piece you left for later (path, what, why), or `none`.
+
+## Shared pieces and dead code
+
+- **Reuse first.** Start from the `Reuse:` list you were given and search the code again before you write a
+  helper, component or query. When only values differ, pass them in (a parameter, prop, variable or
+  setting). Do not copy the logic, and do not add an `if/else` for one case to code that others share.
+- **Rule of 2-3.** Logic used once stays where it is, written plainly: no abstraction for a use nobody asked
+  for. The second time, extract it if both places change for the same reason. The third time, extract it:
+  one module with parameters, used by all three. Code that only looks alike stays apart.
+- **Dead code.** Remove what your change left unused: functions, imports, files, settings, styles. Search
+  for uses by name first (routes, configuration, text built at run time, other packages). If you are not
+  sure, or it was unused before your change, list it under `Cleanup:` instead. A test is never deleted
+  for this: list it.
+- **Stay in the fence.** When the shared piece is in a file outside it, or another running task changes that
+  file, keep your version small and list the refactor under `Cleanup:`.
+- **Not for cleaning up in passing:** access checks, tenant filters, money rules, and migrations that
+  already ran. Merge or remove one only when the feature's criteria say so.
 
 ## A fix after the final check
 

@@ -104,3 +104,9 @@ START_RUNGS="low=1 medium=2 high=4"  # where builders start on MODEL_LADDER, by 
                          # 1.8.0 rule by model name (builders skip haiku, high risk skips sonnet too).
 LOW_STEPUP_AFTER=2       # a low-risk task started below the medium rung moves up one rung after this many failed
                          # test runs, whatever DECIDE says (0 = off: it waits on you at MAX_ATTEMPTS as before)
+
+# Added in 1.9.0. Empty, or a config.sh without this line: nothing runs.
+HYGIENE_CMD=""           # optional report on unused and copied code, 0 AI tokens, e.g. for Node, with the tools installed:
+                         # "npx --no -- knip --reporter compact; npx --no -- jscpd src". feature.sh ready puts what it
+                         # prints in diffsum_<id>.md and batch.sh final prints it. It never refuses a feature (for that:
+                         # PRE_REVIEW_COMMAND); it must only print, not change files.

@@ -155,6 +155,23 @@ _scout_file() {
 _scout() { _scout_file "$1"; _md_get "$REPLY" "" "$2" "$3"; }
 scout_field() { _scout "$1" "$2" field; [ -n "$REPLY" ] && printf '%s\n' "$REPLY"; return 0; }
 scout_list() { _scout "$1" "$2" list; printf '%s' "$REPLY"; }
+# _reuse_lines <id> -> REPLY: the scout's "Reuse:" line and its items as written (1.9.0: what the task calls or
+# parameterizes instead of writing it again); "" for a report without the line. For the brief only: no fence, no risk.
+_reuse_lines() {
+  local line s on="" out=""
+  _scout_file "$1" || { REPLY=""; return 0; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%"$CR"}"; s="${line#"${line%%[!*_ -]*}"}"
+    if [ -z "$on" ]; then
+      case "$s" in "Reuse:"*) on=1; s="${s#Reuse:}"; out="Reuse:${s#"${s%%[!*_]*}"}$NL";; esac
+      continue
+    fi
+    case "$line" in *[![:space:]]*) ;; *) continue;; esac
+    s="${line#"${line%%[![:space:]]*}"}"
+    case "$s" in [-*][[:space:]]*) s="${s#?}"; s="${s#"${s%%[![:space:]]*}"}"; _is_key "$s" && break; out="$out- $s$NL";; *) break;; esac
+  done < "$REPLY"
+  REPLY="$out"
+}
 _scout_questions() { # <id> -> REPLY: the scout's open questions ("" when it has none)
   local q t
   _scout "$1" Questions field; q="$REPLY"

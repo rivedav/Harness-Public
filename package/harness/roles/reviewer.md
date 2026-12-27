@@ -35,6 +35,7 @@ access: read-only
    design, domain, specs). Missing or wrong documents are a REJECT, except in a batch: a document
    the task left to the documentation pass (`feature.sh docs <id> batch`) is not a REJECT when
    `impl_<id>.md` lists what it needs under "Docs to update:".
+   Then check the change against "Shared pieces and dead code" below.
 5. You may read and test while the other roles run; record your verdict only once their reports
    exist. If other roles ran for this feature (their reports are `harness/progress/<role>_<id>.md`),
    read them (a combined `<role>_<batch>.md` counts for the ids in its `Covers:` line): an unresolved finding they report is a REJECT (a finding the arbiter or the user ruled against in `memory/decisions.md`, followed by a newer `Verdict: PASS` report from that role, is resolved). If a role in
@@ -47,6 +48,20 @@ access: read-only
    is not accepted. The optional last word says which layer failed: harness (missing context,
    tools or rules), loop (weak checks, repeated mistakes) or graph (wrong order, dependencies).
 
+## Shared pieces and dead code
+
+Judge only what this change added or left behind. REJECT, with the `path:line` of both places, when it:
+
+- writes again what a piece on the `Reuse:` list, or another one you found, already does, and
+  `impl_<id>.md` gives no reason;
+- breaks the Rule of 2-3: a third copy of the same logic, or one more `if/else` for a single case in
+  shared code where a parameter would do; or an abstraction with one use and no second one in the criteria;
+- leaves code that it made unused, neither removed nor listed under `Cleanup:`.
+
+Not a REJECT: what was there before, a hygiene finding this change did not cause, and a refactor of a shared
+file outside the fence or in use by another running task. Recommend those in your reasons as a cleanup task
+for the end of the batch.
+
 ## Combined pass (the leader gives you several ids)
 
 Once, when all the low- and medium-risk tasks of the batch are built. Steps 1, 2, 4 and 5 for each
@@ -55,7 +70,8 @@ task, in the folder `bash harness/bin/feature.sh where <id>` prints for it. What
 - **Tests.** Read the command and result in each `impl_<id>.md` and run only the single test files you
   doubt, in that task's folder. No full suite per task: `done` runs `TEST_COMMAND` on each task's exact commit.
 - **Between the tasks.** Look at what they do to each other: a name, interface, route, setting or
-  data shape that one changes and another uses; two versions of the same thing.
+  data shape that one changes and another uses; two versions of the same thing (each correct on its
+  own: a cleanup task, not a REJECT).
 - **Verdict.** One APPROVE for all the tasks without a problem, with reasons for each:
   `bash harness/bin/feature.sh review F001,F002 APPROVE "F001 ...; F002 ..."`. Each other task gets
   its own `review <id> REJECT "..."`. After its fix, review that task only, and what the fix changes for the others.
@@ -66,8 +82,8 @@ Once per pull request. The leader gives you the output of `bash harness/bin/batc
 the code in the integration folder, `.worktrees/_pr`, from the diff base it prints.
 
 1. For every criterion it lists, find the code and the test that make it true. Judge only whether
-   the criterion shipped. Do not review security: a high-risk task's security review is on file,
-   and the output names those tasks.
+   the criterion shipped: copied or unused code is no row here; tell the leader. Do not
+   review security: a high-risk task's security review is on file, and the output names those tasks.
 2. Write `harness/progress/final_check.md` in this form, one row per criterion, none left out:
 
        Covers: F001 F002

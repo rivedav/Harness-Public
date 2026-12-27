@@ -48,6 +48,8 @@ Before any reviewer (with `PRE_REVIEW="yes"`): `bash harness/bin/feature.sh read
 `PRE_REVIEW_COMMAND` and the approved checks in the feature's folder and records the files' tree id;
 `feature.sh review` refuses while that record is missing or the files or those commands changed since.
 `batch.sh final` runs the same checks on the integration branch before it prints the reviewer's brief.
+With `HYGIENE_CMD` set, both also show its report on unused and copied code. It is no gate: nothing is
+refused because of what it finds.
 
 While working, run `bash harness/bin/feature.sh check <id>` instead of the bare test command:
 each failing run counts as an attempt, and after `MAX_ATTEMPTS` (or the same failure three times
