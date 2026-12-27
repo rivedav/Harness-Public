@@ -27,7 +27,9 @@ description: Runs every session and the feature loop. Picks one feature, plans i
    `bash harness/bin/feature.sh start <id>`. When it prints "Lessons to read first:", those
    lessons go to the implementer with the feature (step 7).
 4. Write a one-line plan in the file `start` names (`harness/progress/current.md`, or
-   `current_<id>.md` for a feature with its own worktree).
+   `current_<id>.md` for a feature with its own worktree). Without a scout report, search first and add
+   the scout's `Reuse:` list under it (`harness/roles/scout.md`, step 4): the existing helpers, modules
+   and components to call or parameterize. No code is written before that list exists.
 5. If the feature is larger than its criteria, write `harness/docs/specs/<id>.md` first. If a
    business rule is missing or anything in `harness/docs/escalation.md` applies, ask the user:
    `bash harness/bin/feature.sh ask <id> "question"`, and stop until it is answered (team mode: the
@@ -44,16 +46,17 @@ description: Runs every session and the feature loop. Picks one feature, plans i
    feature only: `feature.sh add "Release check: <milestone>" --after F010,F011`, then
    `feature.sh roles <id> sanity-checker`.
 7. Hand the feature to the **implementer** (`harness/roles/implementer.md`) with only that
-   feature's id, title, criteria and spec, and the lessons `start` printed. If your tool can run subagents, use one; if not,
-   follow the implementer role yourself, then switch roles.
+   feature's id, title, criteria and spec, the `Reuse:` list, and the lessons `start` printed. If your
+   tool can run subagents, use one; if not, follow the implementer role yourself, then switch roles.
 8. When `harness/progress/impl_<id>.md` exists, read its `Checks run:` list first. If a UI, layout,
    end-to-end or negative/waiting check the change can break is missing, or failed without a reason,
    send it back to the implementer now (implementer step 4b): a reviewer round costs more than that run.
    Then run `bash harness/bin/feature.sh ready <id>` (with `PRE_REVIEW="yes"`): it runs
    `PRE_REVIEW_COMMAND` (lint, typecheck) and the approved checks itself, at no AI cost, and writes
    `harness/progress/diffsum_<id>.md`. On a failure send it back to the implementer; wake no reviewer.
-   `feature.sh review` refuses until `ready` passed on the same files. Give every reviewer and role the
-   diff summary first. Then run the added roles from step 6, the matched
+   `feature.sh review` refuses until `ready` passed on the same files. With `HYGIENE_CMD` set, the summary
+   ends with its report: code this feature copied or left unused goes back to the implementer first; older
+   findings do not. Give every reviewer and role the diff summary first. Then run the added roles from step 6, the matched
    ones included. They only read and report, so run them **at the same time** if your tool can. Each writes
    `harness/progress/<role>_<id>.md` ending with `Verdict: PASS` or `Verdict: FINDINGS (n)`. A
    role that wrote no report: run it once more, then ask the user. (Tasks of a batch: "Team mode", step 5.)
@@ -142,7 +145,9 @@ and ends with the next step. When only one feature is ready, start it solo
 2. **Plan.** `bash harness/bin/batch.sh plan` writes `harness/progress/batch.md`: the features
    that can be built together, each with its risk and fence (the files it may change), and why
    the others wait ("Later"). In place of each brief's TODO line write what to build, what it shares
-   with the other tasks (names, interfaces), and what it must not touch. You may move a task to
+   with the other tasks (names, interfaces), and what it must not touch. The scout's `Reuse:` list is
+   copied in above it; write it yourself where it is missing. Two tasks that need the same new piece:
+   one builds it, and the other waits for it (Later). You may move a task to
    Later or narrow a fence. At most one high-risk task is in a batch, and only low-risk
    tasks run beside it.
 3. **Check.** `bash harness/bin/batch.sh check` lists every problem with the plan, or records it
@@ -196,7 +201,8 @@ and ends with the next step. When only one feature is ready, start it solo
    `check`; after a sync with conflicts the implementer resolves them in the task's folder and the
    reviewer reviews that task again. When `done` refuses a file outside the fence: have it undone, or add it to the
    task's Fence in `batch.md` and run `batch.sh check` again (it checks the new fence against the other tasks).
-7. **Close, and the documentation pass once per pull request** (or milestone). Between batches run only
+7. **Close, and the documentation pass once per pull request** (or milestone). Read the
+   `Cleanup:` lists first (section "Cleanup"). Between batches run only
    `bash harness/bin/batch.sh close`: it notes the pass as due; plan the next batch. Before the pull
    request, when no task is in progress: `bash harness/bin/batch.sh docs` prints all the documenter
    (`harness/roles/documenter.md`) reads, and its model; run it, then `bash harness/bin/batch.sh close --pr`,
@@ -205,6 +211,15 @@ and ends with the next step. When only one feature is ready, start it solo
    Never open or merge a pull request while a pass is due or a batch is open (`batch.sh` shows both).
    In final-check mode the documents are written and committed in the integration folder, and the
    final check (below) comes after the documentation pass and before `close --pr`.
+
+## Cleanup (at the end of a batch; without batches, after `done`)
+
+Tasks that run at the same time must not all rewrite the same shared file, so a refactor outside a fence
+waits. Collect the `Cleanup:` lists of the finished tasks (`harness/progress/archive/impl_<id>.md`), what
+the reviewers recommended, and the hygiene report `batch.sh final` prints. If something is worth doing,
+recommend **one** cleanup feature to the user, with this command, and add it when they agree:
+`bash harness/bin/feature.sh add "Clean up: <what>" "<piece> exists once and its callers use it; behaviour unchanged, all tests pass"`.
+It is built when no other running task touches those files, with the usual tests, review and risk level.
 
 ## Final check (only with `REVIEW_GRANULARITY="final_check"` and team mode)
 

@@ -3038,6 +3038,75 @@ no "an older features.json (restored from git) that forgot a started feature" R;
 no "an unknown option" bash "$P/harness/bin/doctor.sh" --recovr
 fi
 
+if want 60; then
+echo "== 60. 1.9.0: the scout's Reuse: list, and HYGIENE_CMD (a report, never a gate) =="
+P="$(mkproj "tidy app")" || exit 1
+HP="$P/harness/progress"; HL="$SCR/hyg60"; DS="$HP/diffsum_F001.md"
+impl60() { printf 'Built.\nChecks run:\n- bash test.sh: pass\nCleanup:\n- src/b.txt: unused since this change, outside the fence\n' > "$HP/impl_$1.md"; }
+cfg "$P" 'PRE_REVIEW="yes"' "PRE_REVIEW_COMMAND='true'"; save "gate on"
+F add "Login" "locks after five tries" >/dev/null; F start F001 >/dev/null; echo "F001 work" > "$P/src/a.txt"; impl60 F001
+
+# 60a. Not set: nothing runs and nothing is said. The setting is no part of what a ready record is checked against.
+eq "a new config.sh has the setting, empty" "$(grep -c '^HYGIENE_CMD=""' "$P/harness/config.sh")" "1"
+ok "ready without HYGIENE_CMD" F ready F001; hasnt "says nothing about it" "ygiene"
+eq "nor does the summary" "$(grep -ci 'hygiene' "$DS")" "0"; eq "nor is anything timed" "$(cut -f 2 "$HP/timing.tsv" | grep -c hygiene)" "0"
+OUT="$(cat "$DS")"; hasnt "Cleanup: is not taken for a check that ran" "unused since this change"
+sed -i '/^HYGIENE_CMD=/d' "$P/harness/config.sh"
+ok "a config.sh without the line (an upgraded project)" F ready F001; hasnt "is the same" "ygiene"; ok "review" F review F001 APPROVE "fine"
+eq "a record made before HYGIENE_CMD was set stays valid" "$(TL '_pre_sum; a=$REPLY; HYGIENE_CMD="knip"; _pre_sum; [ "$a" = "$REPLY" ] && echo same')" "same"
+cfg "$P" 'HYGIENE_CMD="   "'; ok "blanks only count as empty" F ready F001; hasnt "and run nothing" "ygiene"
+
+# 60b. Set: its output is in the diff summary and never stops the feature.
+cfg "$P" "HYGIENE_CMD='echo run >> \"$HL\"; echo \"unused export: oldName in src/a.txt\"; cat \"\$HX_CHANGED_FILE\"; exit 3'"
+ok "ready although it reports something" F ready F001; has "says so" "Hygiene check: reported something (exit 3)"; has "still ready" "READY for review: F001"
+OUT="$(cat "$DS")"; has "the summary has a section" "## Hygiene"; has "with the output" "unused export: oldName in src/a.txt"; has "says it is no gate" "never a gate by itself"
+eq "it ran once, with the changed-file list" "$(wc -l < "$HL" | tr -d ' ') $(grep -c '^ *src/a.txt$' "$DS")" "1 1"
+eq "timed as hygiene, with its exit code" "$(awk -F '\t' '$2 == "hygiene"' "$HP/timing.tsv" | tail -n 1 | cut -f 2,3,6)" "hygiene	F001	3"
+ok "review after it" F review F001 APPROVE "fine"
+cfg "$P" "HYGIENE_CMD='seq 1 500; exit 1'"; ok "a long report" F ready F001
+eq "only its end is kept" "$(grep -cE '^ +[0-9]+$' "$DS") $(grep -cE '^ +500$' "$DS")" "40 1"
+cfg "$P" 'HYGIENE_CMD="true"'; ok "exit 0" F ready F001; has "says passed" "Hygiene check: passed"
+cfg "$P" "HYGIENE_CMD='echo clone-60'"; ok "a tool that exits 0 with findings (jscpd without a threshold)" F ready F001; eq "its output is kept" "$(grep -c '^ *clone-60$' "$DS")" "1"
+cfg "$P" 'HYGIENE_CMD="no-such-tool-60 --all"'; ok "a tool that is not installed stops nothing" F ready F001; has "says skipped" "Hygiene check: skipped"
+cfg "$P" "HYGIENE_CMD='echo x > src/report60.txt'"; rm -f "$HP/ready_F001"
+no "one that writes into the project records nothing" F ready F001; has "names the setting" "HYGIENE_CMD changed files"; eq "no record" "$(exists ready_F001)" "no"; rm -f "$P/src/report60.txt"
+
+# 60c. It never stands in for a gate.
+cfg "$P" 'HYGIENE_CMD="true"' "PRE_REVIEW_COMMAND='false'"; no "a failing PRE_REVIEW_COMMAND still refuses" F ready F001; hasnt "and the hygiene check is not reached" "Hygiene check"
+cfg "$P" "PRE_REVIEW_COMMAND='true'"; printf 'gate-x\tfalse\n' > "$P/harness/checks.tsv"; no "a failing approved check still refuses" F ready F001; rm -f "$P/harness/checks.tsv"
+
+# 60d. Reuse: in a scout report goes to the task's plan section and changes no fence and no risk.
+P="$(mkproj "reuse app")" || exit 1
+HP="$P/harness/progress"
+cfg "$P" "${FINALCFG[@]}" 'HIGH_RISK="src/auth/"' "HYGIENE_CMD='echo dup-60 in src/a.txt; exit 1'"; save "final mode"
+F add "One" "it works" >/dev/null; F add "Two" "it works" >/dev/null; F add "Three" "it works" >/dev/null; save "features"
+printf '# Scout: F001\nRisk: low — copy\nSize: small\nTouches:\n- src/a.txt\nDocs:\n- none\nReuse:\n- src/auth/guard.txt:4 `check()` — call it, pass the role\n- src/b.txt — add a parameter for the label\nShared: none\nQuestions: none\n' > "$HP/scout_F001.md"
+printf 'Risk: low\nTouches:\n- src/b.txt\nReuse: none — searched src/ for "label"\nShared: none\nQuestions: none\n' > "$HP/scout_F002.md"
+mkscout F003 low "src/c.txt"
+eq "a Reuse path under HIGH_RISK does not raise the risk" "$(TL 'effective_risk F001')" "low"
+ok "plan" B plan; OUT="$(awk '/^## F001/ { on = 1; next } /^## / { on = 0 } on' "$HP/batch.md")"
+has "the brief has the list, with how to use each piece" '- src/auth/guard.txt:4 `check()` — call it, pass the role'
+eq "the fence is only what it touches" "$(TL '_md_get "$HARNESS_DIR/progress/batch.md" F001 Fence list; printf %s "$REPLY"')" "src/a.txt"
+eq "none is passed on too; a report without the line (an older scout) adds none" "$(grep -c '^Reuse: none — searched' "$HP/batch.md") $(grep -c '^Reuse:' "$HP/batch.md")" "1 2"
+eq "tasks are not kept apart by what they reuse" "$(grep -cE '^## F00[123] ' "$HP/batch.md")" "3"
+brief_all; ok "check" B check
+for i in F001 F002 F003; do F start $i >/dev/null; done
+n=0; for i in F001 F002 F003; do n=$((n + 1)); f="$(echo a b c | cut -d ' ' -f $n)"; echo "new $i" > "$P/.worktrees/$i/src/$f.txt"; impl60 $i; F docs $i none "none" >/dev/null; F roles $i none "none" >/dev/null; F sync $i >/dev/null 2>&1; ok "done $i" F done $i "x"; done
+
+# 60e. batch.sh final prints the report for the whole pull request; it adds no criterion and refuses nothing.
+ok "batch.sh final with findings" B final; has "prints the report" "dup-60 in src/a.txt"; has "for the leader, not as a criterion" "not a criterion"; has "the criteria follow" "F001.1"
+cfg "$P" "HYGIENE_CMD='echo x > report60.txt'"; no "one that writes into the integration folder is refused" B final; has "names the setting" "HYGIENE_CMD changed files"; rm -f "$P/.worktrees/_pr/report60.txt"
+cfg "$P" 'HYGIENE_CMD=""'; ok "not set" B final; hasnt "says nothing" "ygiene"
+
+# 60f. The rules reach a project, and the role files still work as sub-agents.
+OUT="$(cat "$P/harness/roles/scout.md")"; has "scout" "Reuse:"
+OUT="$(cat "$P/harness/roles/leader.md")"; has "leader: the list before the build" "Reuse:"; has "leader: cleanup at the end of a batch" "Cleanup:"
+OUT="$(cat "$P/harness/roles/implementer.md")"; has "implementer" "Rule of 2-3"; has "implementer: dead code" "Dead code"
+OUT="$(cat "$P/harness/roles/reviewer.md")"; has "reviewer" "Rule of 2-3"
+ok "sub-agents from the new roles" bash "$P/harness/bin/role.sh" subagent --all
+OUT="$(bash "$P/harness/bin/doctor.sh" 2>&1)"; hasnt "doctor finds no drift in them" "differs from"
+fi
+
 if want 31; then
 echo "== 31, the end. Nothing left behind by any section =="
 # Last, so it sees the fixtures of every section that ran.

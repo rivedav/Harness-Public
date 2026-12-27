@@ -13,4 +13,6 @@ saves one agent round. `batch.sh plan` reads them from the spec; `batch.sh check
     Risk: low — copy and styles only        (no Risk line: medium)
     Touches:
     - src/pages/pricing.tsx
+    Reuse:
+    - src/components/PriceCard.tsx — call it; the plan name is a prop
     Questions: none

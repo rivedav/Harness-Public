@@ -113,6 +113,14 @@ else
   has "an empty argument and one with spaces and & arrive whole" "[][a b & c]"
   OUT="$(bash harness/bin/feature.sh test "$WID" 2>&1)"; has "messages show Windows paths" "in $MP"
   case "$OUT" in *"/mnt/"*) fail "a /mnt/ path in the output" "$OUT";; *) pass;; esac
+  # 1.9.0: HYGIENE_CMD runs in Git Bash like the project's other commands; a tool that is not there is skipped.
+  printf 'Built.\nChecks run:\n- bash test.sh: pass\n' > "$P/harness/progress/impl_$WID.md"
+  printf '%s\n' "HYGIENE_CMD='echo \"hy=\${MSYSTEM:-none}|\$(cat \"\$HX_CHANGED_FILE\" | wc -l | tr -d \" \")\"; exit 3'" >> "$P/harness/config.sh"
+  ok "ready with a hygiene report through WSL" bash harness/bin/feature.sh ready "$WID"; has "its exit code comes back and stops nothing" "reported something (exit 3)"
+  eq "it ran in Git Bash and could read the changed-file list" "$(grep -cE '^  hy=MINGW64\|[1-9]' "$P/harness/progress/diffsum_$WID.md")" "1"
+  printf '%s\n' 'HYGIENE_CMD="no-such-tool-190"' >> "$P/harness/config.sh"
+  ok "ready without the tool" bash harness/bin/feature.sh ready "$WID"; has "says skipped" "Hygiene check: skipped"
+  sed -i '/^HYGIENE_CMD=/d' "$P/harness/config.sh"
   OUT="$(printf '{"tool_name":"Read","tool_input":{"file_path":".env"}}' | CLAUDE_PROJECT_DIR="$WP" bash "$WP\\harness\\hooks\\secrets_guardian.sh" 2>&1)"; RC=$?
   eq "the hook started by a Windows path reads stdin in WSL and blocks" "$RC" "2"
   # An unusual length names this test's own process: other programs on the machine run sleep.exe too.

@@ -219,6 +219,8 @@ QUICK_TEST_COMMAND=""     # the fast tests feature.sh check runs while building;
 # Added in 1.8.1
 START_RUNGS=""            # "low=1 medium=2 high=4": starting rungs by position on MODEL_LADDER; "" = the 1.8.0 name rule
 LOW_STEPUP_AFTER=0        # failed runs after which a low-risk task started below the medium rung moves up one rung (0 = off)
+# Added in 1.9.0
+HYGIENE_CMD=""            # optional report on dead code and copies (hygiene_run); it never decides a gate
 
 if [ -f "$HARNESS_DIR/config.sh" ]; then
   # A config.sh without these lines is an older project: it must not enter team mode or lose a review gate unasked.
@@ -920,6 +922,31 @@ ready_ok() {
   _pre_sum; [ "$s" = "$REPLY" ] || { REPLY="PRE_REVIEW_COMMAND or an approved check (harness/checks.tsv, global-checks.tsv) changed since"; return 1; }
   _work_tree "$(feature_dir "$1")" || { REPLY="git could not read the files"; return 1; }
   [ "$t" = "$REPLY" ] || { REPLY="files changed since"; return 1; }
+  return 0
+}
+# ---- 1.9.0: the hygiene check (HYGIENE_CMD: dead code, copied code; 0 AI tokens). A report, never a gate ----
+# hygiene_run <folder> <id> — run HYGIENE_CMD there. HYG_LINE: one line on how it went ("" = not set); HYG_OUT: the
+# last 40 lines it printed. Its exit code refuses nothing: these tools also report what was there before the change,
+# and a project that wants a hard gate puts the command in PRE_REVIEW_COMMAND. Only a command that changes files is
+# refused (return 1): nobody reviewed those changes. Not part of _pre_sum, so setting it asks for no new ready.
+hygiene_run() {
+  local rc a t0=$SECONDS
+  HYG_LINE=""; HYG_OUT=""
+  case "$HYGIENE_CMD" in *[![:space:]]*) ;; *) return 0;; esac
+  _work_tree "$1"; a="$REPLY"
+  HYG_OUT="$( ( unset HX_IN_MAIN HX_FROM_WORKTREE; proj_sh "$1" "$HYGIENE_CMD" ) < /dev/null 2>&1)"; rc=$?
+  timing hygiene "$2" $(( SECONDS - t0 )) 0 "$rc"
+  _work_tree "$1"
+  if [ "$a" != "$REPLY" ]; then
+    REPLY="HYGIENE_CMD changed files in $1 (a --fix option, or a report written into the project?). Undo those changes and make it only print, in harness/config.sh; nothing was recorded"
+    return 1
+  fi
+  case "$rc" in
+    0) HYG_LINE="passed (exit 0)";;
+    126|127) HYG_LINE="skipped: the command could not be started (exit $rc)";;
+    *) HYG_LINE="reported something (exit $rc)";;
+  esac
+  HYG_OUT="$(printf '%s\n' "$HYG_OUT" | tail -n 40)"
   return 0
 }
 # ---- 1.7.0: the quick tests while building (QUICK_TEST_COMMAND) ----

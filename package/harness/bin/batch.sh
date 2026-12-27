@@ -347,6 +347,7 @@ case "$cmd" in
         _scout "$i" Shared list; sh="${REPLY%"$NL"}"; sh="${sh//"$NL"/ }"   # inline words or a "- x" list
         printf 'Shared: %s\n' "$sh"
         [ -z "$left" ] || printf 'Left to the documentation pass (another task or a SHARED_FILES path has them; when done: feature.sh docs %s batch "..."): %s\n' "$i" "$left"
+        _reuse_lines "$i"; printf '%s' "$REPLY"
         printf 'Brief:\n(TODO: the leader writes what to build, the interfaces it shares with the other tasks, and what it must not touch)\n'
       done
       printf '\n## Later\n%s' "$later"
@@ -882,6 +883,11 @@ case "$cmd" in
       fi
       out="$(HX_TID="$IB" run_checks "$WD" 2>&1)" || { printf '%s\n' "$out" | tail -n 20; die "an approved check fails on the integration branch (harness/checks.tsv, global-checks.tsv): no reviewer is needed yet. Fix it in .worktrees/_pr, then: bash harness/bin/batch.sh final"; }
       echo "Pre-review checks passed on $IB (${PRE_REVIEW_COMMAND:-no PRE_REVIEW_COMMAND}; the approved checks): the reviewer does not run them again."
+    fi
+    hygiene_run "$WD" "$IB" || die "$REPLY."
+    if [ -n "$HYG_LINE" ]; then   # 1.9.0: across the tasks of the pull request
+      echo "Hygiene check on $IB: $HYG_LINE. For the leader, not a criterion: copies or dead code these tasks left become a cleanup task (harness/roles/leader.md, \"Cleanup\"); the reviewer leaves them out of the report."
+      [ -z "$HYG_OUT" ] || printf '%s\n' "$HYG_OUT" | sed 's/^/    /'
     fi
     _crits $ids; crits="$REPLY"; lines="$CRIT_LINES"
     _best_model reviewer $ids

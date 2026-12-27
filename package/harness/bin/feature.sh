@@ -536,6 +536,8 @@ case "$cmd" in
     cr="$(tr -d '\r' < "$imp" | awk '/^[#*_ ]*Checks run:/ { on = 1; next } on && /^[#*_ ]*[A-Z][A-Za-z ]*:/ { on = 0 } on && /^[[:space:]]*[-*] / { print }')"
     [ -n "$cr" ] || die "harness/progress/impl_$id.md has no \"Checks run:\" list (implementer step 4b): one bullet per check, with its command and result, or why it could not run. Send it back to the implementer."
     dir="$(feature_dir "$id")"; files="$(changed_files "$id")"
+    # The changed-file list, for PRE_REVIEW_COMMAND and HYGIENE_CMD as for QUICK_TEST_COMMAND.
+    cf="$HARNESS_DIR/progress/.changed_$id"; printf '%s\n' "$files" > "$cf"; export HX_CHANGED_FILE="$cf"
     if ui_change "$files"; then
       printf '%s\n' "$cr" | grep -Eiq 'e2e|end-to-end|playwright|cypress|browser|layout|screenshot|visual|\bui\b|a11y|accessib|axe|storybook|could not run|cannot run' \
         || die "$id changes screens or styles, but its \"Checks run:\" list names no UI, layout, end-to-end or accessibility check (or why one could not run). Send it back to the implementer (step 4b)."
@@ -559,7 +561,9 @@ case "$cmd" in
     fi
     _work_tree "$dir" || die "git could not read the files in $dir."
     [ "$REPLY" = "$before" ] || die "the pre-review checks changed files in $dir (a formatter or --fix?). Keep or undo those changes, then run ready again; nothing was recorded."
-    tree="$REPLY"; _pre_sum; sum="$REPLY"; _review_base "$id"; base="$REPLY"
+    tree="$REPLY"
+    hygiene_run "$dir" "$id" || die "$REPLY."   # 1.9.0: a report for the summary below; its exit code stops nothing
+    _pre_sum; sum="$REPLY"; _review_base "$id"; base="$REPLY"
     ds="$HARNESS_DIR/progress/diffsum_$id.md"
     {
       echo "# Diff summary of $id (feature.sh ready; read this first, open files only where needed)"
@@ -580,9 +584,16 @@ case "$cmd" in
       echo
       echo "## Checks run (from impl_$id.md)"
       printf '%s\n' "$cr"
+      if [ -n "$HYG_LINE" ]; then
+        echo
+        echo "## Hygiene (HYGIENE_CMD): $HYG_LINE"
+        echo "Dead or copied code, old findings included; never a gate by itself. Judge only what $id added or left behind."
+        [ -z "$HYG_OUT" ] || printf '%s\n' "$HYG_OUT" | sed 's/^/  /'
+      fi
     } > "$ds"
     printf '%s\t%s\t%s\n' "$tree" "$sum" "$(now)" > "$(ready_file "$id")"
     log_event feature_ready "$id pass"
+    [ -z "$HYG_LINE" ] || echo "Hygiene check: $HYG_LINE; it stops nothing. Its output is in harness/progress/diffsum_$id.md."
     echo "READY for review: $id. The pre-review checks passed here (0 AI tokens). Give the reviewer and the added roles harness/progress/diffsum_$id.md first."
     ;;
 

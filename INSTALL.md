@@ -159,6 +159,26 @@ If nothing is out of date it says "Nothing to change"; a second run after an upg
   files from the harness package, keeping our own steps".
 - Many projects at once: `bash bin/install-all.sh <folder>`, then `--yes` (section C).
 
+### Upgrade to 1.9.0 — what changes for a project
+
+- **Nothing to set.** The upgrade adds no line to `config.sh` and changes no gate.
+- **Reuse before writing.** A scout report has a new list, `Reuse:`: the helpers, modules and components the feature
+  can call or parameterize. `batch.sh plan` copies it into the task's section. A feature built on its own gets the
+  same list in its plan. Older scout reports and pre-scoped specs without it work as before.
+- **Shared pieces and dead code.** The implementer follows the Rule of 2-3: one use stays plain, a repeated pattern
+  becomes one shared piece with parameters, and shared code gets no `if/else` for a single case. It removes what the
+  change left unused, or lists it under `Cleanup:` in `impl_<id>.md`. The reviewer checks this. A refactor of a shared
+  file that running tasks would collide on waits for one cleanup feature at the end of the batch, which you approve.
+- **Optional hygiene report** (no AI tokens). To use it, install the tools in the project and add for example:
+
+      HYGIENE_CMD="npx --no -- knip --reporter compact; npx --no -- jscpd src"   # unused code; copied code
+
+  `feature.sh ready` puts the end of its output in `diffsum_<id>.md`, and `batch.sh final` prints it for the whole pull
+  request. Whatever it finds, it refuses nothing: such tools also list what was there before. To make a check
+  mandatory, put it in `PRE_REVIEW_COMMAND`. The command must only print: one that changes files is refused.
+- **Role files you changed yourself are kept,** as in every upgrade (listed under "Kept:"). Such a project gets these
+  rules only when you add them there: ask its AI "Refresh the role files from the harness package, keeping our own steps".
+
 ### Upgrade to 1.8.2 — what changes for a project
 
 - **Nothing to set.** No new line in `config.sh`, no changed gate, no automatic commits.

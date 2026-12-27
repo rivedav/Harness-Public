@@ -27,21 +27,25 @@ access: read-only
    added, generated migrations or types.
 3. List under **Docs** the documents it will change (for example `harness/docs/specs/<id>.md`,
    `harness/docs/architecture.md`).
-4. **Shared:** the files and folders from `SHARED_FILES` it changes and the names from
+4. **Reuse:** search the code for what the feature can use again: helpers, modules, components, hooks,
+   queries, styles. One item each: `path:line`, its name, and how: call it as it is, or which value
+   becomes a parameter, prop or setting. A piece that must change for it is also under Touches; one
+   that is only called is not. Nothing found: `none`, and the words you searched for.
+5. **Shared:** the files and folders from `SHARED_FILES` it changes and the names from
    `SERIAL_RESOURCES` its commands use (a test database, an end-to-end lane), spelled as there and
    separated by spaces; `none` if none. A name in neither setting blocks the batch when two tasks
    claim it: use one only for something they really cannot share, and tell the leader what it is.
-5. **Risk:** `high` when it changes how access is decided or enforced (login, sessions,
+6. **Risk:** `high` when it changes how access is decided or enforced (login, sessions,
    permissions, tenant isolation), money, the database schema, or deletes data; `medium` when it
    changes behaviour on existing, already guarded paths; `low` for text, styling, documents,
    tests, and refactors covered by tests. Between two levels, take the higher. One reason after
    a dash.
-6. **Size:** `small` (a few files), `medium`, or `large` (many parts; say under Questions that it
+7. **Size:** `small` (a few files), `medium`, or `large` (many parts; say under Questions that it
    should be split).
-7. **Questions:** `none`; or the business rule that is missing; or `cannot tell what it touches:`
+8. **Questions:** `none`; or the business rule that is missing; or `cannot tell what it touches:`
    and why. Any question keeps the feature out of the batch until the leader clears it. Only a
    bare `none` (a note after a dash is fine) means no question.
-8. Write `harness/progress/scout_<id>.md`:
+9. Write `harness/progress/scout_<id>.md`:
 
        # Scout: F017 — title
        Risk: low|medium|high — why
@@ -50,6 +54,8 @@ access: read-only
        - path/or/folder/
        Docs:
        - harness/docs/specs/F017.md
+       Reuse:
+       - src/lib/money.ts:12 `formatMoney` — call it; make the currency a parameter
        Shared: pnpm-lock.yaml e2e-lane
        Questions: none
 
